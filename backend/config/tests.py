@@ -42,3 +42,13 @@ class PaginasDoSiteTests(SimpleTestCase):
         resposta = self.client.get("/app.js")
         self.assertEqual(resposta.status_code, 200)
         self.assertNotIn("immutable", resposta.get("Cache-Control", ""))
+
+    def test_favicon_e_servido_e_ligado_no_html(self):
+        html = self.client.get("/").content.decode()
+        self.assertIn('href="favicon.svg?v=', html)
+        self.assertIn('href="apple-touch-icon.png?v=', html)
+        for caminho, tipo in (("/favicon.svg", "image/svg+xml"), ("/favicon.ico", "icon"),
+                              ("/apple-touch-icon.png", "image/png")):
+            resposta = self.client.get(caminho)
+            self.assertEqual(resposta.status_code, 200, caminho)
+            self.assertIn(tipo, resposta["Content-Type"], caminho)
