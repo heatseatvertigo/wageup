@@ -65,6 +65,22 @@ class SeedDemoTests(TestCase):
             occurred_at__date__gte=hoje.replace(day=1),
         ).exists())
 
+    def test_produtos_com_foto_e_campanhas_com_imagem(self):
+        from apps.marketing.models import CampaignImage, MarketingCampaign
+        from apps.products.models import Product, ProductImage
+
+        self._rodar("--password", "senha-de-teste-123")
+        business = Business.objects.get(owner__email=EMAIL)
+        produtos = Product.objects.filter(business=business)
+        self.assertEqual(ProductImage.objects.filter(product__in=produtos).count(), produtos.count())
+        campanhas = MarketingCampaign.objects.filter(business=business)
+        self.assertGreaterEqual(campanhas.count(), 5)
+        self.assertEqual(CampaignImage.objects.filter(campaign__in=campanhas).count(), campanhas.count())
+        for campanha in campanhas:
+            self.assertIn("**Ideia de imagem:**", campanha.generated_text)
+        # O bolo de aniversário continua sem campanha: é o "Nunca divulgado".
+        self.assertFalse(campanhas.filter(product__name__startswith="Bolo de aniversário").exists())
+
     def test_sem_senha_gera_e_imprime_uma(self):
         saida = self._rodar()
 

@@ -24,10 +24,12 @@ Seguranca: o negocio criado leva o marcador DEMO_MARKER em `document`. O
 --reset so apaga uma conta que tenha esse marcador, para o comando nunca
 servir de atalho para apagar a conta de alguem.
 """
+import hashlib
 import random
 import secrets
 from datetime import timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
@@ -37,14 +39,18 @@ from django.utils import timezone
 from apps.accounts.models import UserProfile
 from apps.businesses.models import Business
 from apps.finance.models import Goal, Transaction
-from apps.marketing.models import MarketingCampaign
+from apps.marketing.models import CampaignImage, MarketingCampaign
 from apps.payments.models import Payment
 from apps.payments.views import record_finance_income
-from apps.products.models import Product
+from apps.products.models import Product, ProductImage
 from apps.sales.models import Sale
 from apps.sales.services import registrar_venda
 
 DEMO_MARKER = "DEMO-WAGEUP"
+# Fotos dos produtos e imagens das campanhas, geradas uma vez com o mesmo
+# FLUX (Cloudflare) das campanhas de verdade e guardadas aqui: o comando não
+# depende de internet nem gasta crédito a cada execução.
+IMAGENS = Path(__file__).with_name("demo_imagens")
 DEFAULT_EMAIL = "demo@wageup.local"
 BUSINESS_NAME = "Doces da Ana"
 DIAS_DE_HISTORICO = 60
@@ -89,6 +95,76 @@ PRODUTOS = {
 }
 
 
+# Campanhas da demonstração, da mais recente à mais antiga. O texto segue o
+# formato que o chat de marketing escreve (chamada, ideia de imagem, legenda,
+# CTA), para a tela mostrar como mostraria uma campanha gerada de verdade.
+CAMPANHAS = [
+    dict(
+        produto="brigadeiro", canal="Instagram", objetivo="promocao", dias_atras=1,
+        imagem="campanha_brigadeiro_natal.jpg",
+        pedido="Post para a caixa de brigadeiros de Natal",
+        texto=(
+            "**Chamada principal:** Caixa de Natal com 12 brigadeiros gourmet por R$ 48\n\n"
+            "**Ideia de imagem:** caixa de presente com brigadeiros e laço vermelho, galhos de pinheiro e luzes "
+            "de Natal ao fundo.\n\n"
+            "**Legenda:** O presente mais doce do fim de ano já tem caixa pronta. Brigadeiro de chocolate belga, "
+            "feito no dia e embalado para presente. Encomendas até o dia 22.\n\n"
+            "**CTA:** Reserve a sua pelo direct ou pague pelo PIX."
+        ),
+    ),
+    dict(
+        produto="bolo_pote", canal="Instagram", objetivo="promocao", dias_atras=3,
+        imagem="campanha_bolo_pote.jpg",
+        pedido="Promoção para recuperar as vendas do bolo de pote",
+        texto=(
+            "**Chamada principal:** Bolo de pote: leve 2 por R$ 25 até domingo\n\n"
+            "**Ideia de imagem:** dois bolos de pote lado a lado, chocolate e morango, sobre mesa clara com "
+            "morangos frescos.\n\n"
+            "**Legenda:** Voltou com tudo: camadas de bolo fofinho e recheio cremoso, agora em dobro. "
+            "Escolha os sabores e garanta o seu para a semana.\n\n"
+            "**CTA:** Peça pelo WhatsApp e retire hoje mesmo."
+        ),
+    ),
+    dict(
+        produto="torta", canal="WhatsApp", objetivo="relacionamento", dias_atras=9,
+        imagem="campanha_torta.jpg",
+        pedido="Mensagem para clientes sobre a torta de limão",
+        texto=(
+            "**Chamada principal:** A torta de limão da semana saiu do forno\n\n"
+            "**Ideia de imagem:** fatia de torta de limão sendo servida, merengue tostado e limões ao lado.\n\n"
+            "**Legenda:** Oi! A torta de limão que você gosta está pronta: massa crocante, creme azedinho e "
+            "merengue maçaricado. São poucas por fornada.\n\n"
+            "**CTA:** Responda esta mensagem para separar a sua."
+        ),
+    ),
+    dict(
+        produto="brigadeiro", canal="Instagram", objetivo="promocao", dias_atras=20,
+        imagem="campanha_brigadeiro_fim_de_semana.jpg",
+        pedido="Promoção de brigadeiro para o fim de semana",
+        texto=(
+            "**Chamada principal:** Caixa com 12 brigadeiros por R$ 42 neste fim de semana\n\n"
+            "**Ideia de imagem:** caixa aberta de brigadeiros gourmet sobre mesa de madeira, luz natural.\n\n"
+            "**Legenda:** Chocolate belga, granulado crocante e aquele ponto certinho. "
+            "Garanta a sua caixa para o fim de semana.\n\n"
+            "**CTA:** Peça pelo direct ou pague pelo PIX."
+        ),
+    ),
+    dict(
+        produto="cookie", canal="TikTok", objetivo="lancamento", dias_atras=52,
+        imagem="campanha_cookie.jpg",
+        pedido="Vídeo de lançamento do cookie recheado",
+        texto=(
+            "**Chamada principal:** Chegou o cookie recheado de Nutella\n\n"
+            "**Ideia de imagem:** pilha de cookies recheados com chocolate escorrendo e um copo de leite ao "
+            "lado.\n\n"
+            "**Legenda:** Crocante por fora, recheio cremoso por dentro. Mostre a primeira mordida em câmera "
+            "lenta e feche com o preço: R$ 8 a unidade.\n\n"
+            "**CTA:** Comente \"EU QUERO\" que a gente te chama no direct."
+        ),
+    ),
+]
+
+
 class Command(BaseCommand):
     help = "Cria uma conta de demonstração com dois meses de vendas, despesas, meta, PIX e campanha."
 
@@ -124,7 +200,7 @@ class Command(BaseCommand):
             self.stdout.write(f"Senha gerada: {senha}")
         self.stdout.write(
             f"{resumo['vendas']} vendas, {resumo['despesas']} despesas, meta de "
-            f"R$ {resumo['meta']:.2f} para este mês."
+            f"R$ {resumo['meta']:.2f} para este mês, {resumo['campanhas']} campanhas com imagem."
         )
 
     def _criar_conta(self, User, email, senha):
@@ -203,21 +279,55 @@ class Command(BaseCommand):
         for chave, dados in PRODUTOS.items():
             Product.objects.filter(pk=produtos[chave].pk).update(stock=dados["estoque_final"])
 
-        MarketingCampaign.objects.create(
-            business=business, product=produtos["brigadeiro"], prompt="Promoção de brigadeiro para o fim de semana",
-            channel="Instagram", goal="promocao", status=MarketingCampaign.Status.COMPLETED, provider="local-demo",
-            generated_text=(
-                "**Chamada principal:** Caixa com 12 brigadeiros por R$ 42 neste fim de semana\n\n"
-                "**Ideia de imagem:** caixa aberta de brigadeiros gourmet sobre mesa de madeira, luz natural.\n\n"
-                "**Legenda:** Chocolate belga, granulado crocante e aquele ponto certinho. "
-                "Garanta a sua caixa para o fim de semana.\n\n"
-                "**CTA:** Peça pelo direct ou pague pelo PIX."
-            ),
-        )
-        MarketingCampaign.objects.filter(business=business).update(created_at=agora - timedelta(days=20))
+        self._fotos(produtos)
+        campanhas = self._campanhas(business, produtos, agora)
 
         meta = self._metas(business, hoje)
-        return {"vendas": Sale.objects.filter(business=business).count(), "despesas": despesas, "meta": meta}
+        return {
+            "vendas": Sale.objects.filter(business=business).count(), "despesas": despesas, "meta": meta,
+            "campanhas": campanhas,
+        }
+
+    def _fotos(self, produtos):
+        """Foto de cada produto, como se o MEI tivesse enviado pela tela."""
+        for chave, produto in produtos.items():
+            arquivo = IMAGENS / f"produto_{chave}.jpg"
+            if not arquivo.exists():
+                continue
+            dados = arquivo.read_bytes()
+            ProductImage.objects.create(
+                product=produto, content_type="image/jpeg", data=dados,
+                checksum=hashlib.sha256(dados).hexdigest(),
+            )
+
+    def _campanhas(self, business, produtos, agora):
+        """Campanhas já geradas, com texto e imagem, espalhadas no tempo.
+
+        O bolo de aniversário fica sem campanha de propósito: é o produto
+        "Nunca divulgado" da demonstração. Nos outros, campanha não muda a
+        situação (prejuízo, estoque, queda e parado vêm antes).
+        """
+        criadas = 0
+        for item in CAMPANHAS:
+            texto = item["texto"]
+            ideia = texto.split("**Ideia de imagem:**", 1)[1].split("\n", 1)[0].strip()
+            campanha = MarketingCampaign.objects.create(
+                business=business, product=produtos[item["produto"]], prompt=item["pedido"],
+                channel=item["canal"], goal=item["objetivo"], status=MarketingCampaign.Status.COMPLETED,
+                provider="deepseek", generated_text=texto,
+            )
+            MarketingCampaign.objects.filter(pk=campanha.pk).update(
+                created_at=agora - timedelta(days=item["dias_atras"], hours=item["dias_atras"] % 7 + 2),
+            )
+            arquivo = IMAGENS / item["imagem"]
+            if arquivo.exists():
+                dados = arquivo.read_bytes()
+                CampaignImage.objects.create(
+                    campaign=campanha, content_type="image/jpeg", data=dados,
+                    checksum=hashlib.sha256(dados).hexdigest(), provider="cloudflare", prompt=ideia,
+                )
+            criadas += 1
+        return criadas
 
     def _despesas(self, business, hoje, rnd):
         lancamentos = []
