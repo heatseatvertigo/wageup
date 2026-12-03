@@ -2052,7 +2052,7 @@
             <ul class="ob-summary" id="obSummary"></ul>
             <div class="ob-note">
               <span class="material-symbols-rounded" aria-hidden="true">qr_code_2</span>
-              <p><strong>Sobre o PIX.</strong> <span id="obPixNote">Nesta versão, a cobrança por PIX usa uma conta única da Abacate Pay e fica liberada só na conta de demonstração. Você registra vendas pagas no PIX normalmente.</span></p>
+              <p><strong>Sobre o PIX.</strong> <span id="obPixNote">Em breve você conecta a conta do seu negócio pela Pluggy (Open Finance) e recebe as cobranças direto nela. Até lá, registre as vendas pagas no PIX em Vendas.</span></p>
             </div>
             <p class="modal__error" role="alert" data-ob-error hidden></p>
             <div class="ob-actions">
@@ -2066,10 +2066,10 @@
 
       <aside class="ob-side" aria-label="Etapas do cadastro">
         <ol class="ob-steps">
-          <li data-ob-dot="1"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seu negócio</strong><small>Nome, segmento e contato</small></span></li>
-          <li data-ob-dot="2"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seus produtos</strong><small>Preço, custo e margem real</small></span></li>
-          <li data-ob-dot="3"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seus números</strong><small>Meta, taxas e extrato</small></span></li>
-          <li data-ob-dot="4"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Tour pela plataforma</strong><small>O que cada módulo faz</small></span></li>
+          <li data-ob-dot="1"><span class="ob-steps__mark" aria-hidden="true"><b>1</b><span class="material-symbols-rounded">check</span></span><span><strong>Seu negócio</strong><small>Nome, segmento e contato</small></span></li>
+          <li data-ob-dot="2"><span class="ob-steps__mark" aria-hidden="true"><b>2</b><span class="material-symbols-rounded">check</span></span><span><strong>Seus produtos</strong><small>Preço, custo e margem real</small></span></li>
+          <li data-ob-dot="3"><span class="ob-steps__mark" aria-hidden="true"><b>3</b><span class="material-symbols-rounded">check</span></span><span><strong>Seus números</strong><small>Meta, taxas e extrato</small></span></li>
+          <li data-ob-dot="4"><span class="ob-steps__mark" aria-hidden="true"><b>4</b><span class="material-symbols-rounded">check</span></span><span><strong>Tour pela plataforma</strong><small>O que cada módulo faz</small></span></li>
         </ol>
         <div class="ob-preview" aria-hidden="true">
           <div class="ob-preview__head"><span id="obPreviewName">Seu negócio</span><span id="obPreviewSegment">—</span></div>
@@ -2627,13 +2627,62 @@
         </section>
 
         <section class="view" id="payments">
-          <div class="work-panel pix-locked" id="pixLocked" hidden>
-            <span class="pix-locked__icon material-symbols-rounded" aria-hidden="true">lock</span>
-            <div>
-              <h3>O PIX está desligado nesta conta</h3>
-              <p>Nesta versão, a cobrança por PIX passa por uma conta única da Abacate Pay, que não permite uma conta por negócio. Por isso ela fica liberada só na conta de demonstração. Com subcontas, cada negócio receberia na própria conta.</p>
-              <p>Venda paga no PIX entra normalmente: registre em Vendas escolhendo PIX como forma de pagamento.</p>
-              <button class="primary-button" type="button" data-goto-view="sales"><span class="material-symbols-rounded" aria-hidden="true">point_of_sale</span>Registrar venda</button>
+          <!-- PIX das contas sem cobrança liberada: o que vem a seguir. -->
+          <div class="work-panel pix-soon" id="pixLocked" hidden>
+            <div class="pix-soon__copy">
+              <span class="status-badge status-badge--warning">Em breve</span>
+              <h3>Receba por PIX direto na conta do seu negócio</h3>
+              <p class="pix-soon__lead">Cada negócio vai conectar a própria conta bancária pela Pluggy, via Open Finance. A cobrança é gerada aqui na WageUp e o dinheiro cai na sua conta, não numa conta da plataforma.</p>
+              <ol class="bank-steps">
+                <li class="bank-step">
+                  <span class="bank-step__num">1</span>
+                  <div><strong>Conecte a conta do negócio</strong><p>Escolha o banco e autorize no ambiente dele. Sua senha do banco nunca passa pela WageUp.</p></div>
+                </li>
+                <li class="bank-step">
+                  <span class="bank-step__num">2</span>
+                  <div><strong>Gere a cobrança aqui</strong><p>QR Code e PIX copia e cola, com o valor do produto já preenchido.</p></div>
+                </li>
+                <li class="bank-step">
+                  <span class="bank-step__num">3</span>
+                  <div><strong>Pagou, entrou</strong><p>O dinheiro vai para a sua conta, a venda é registrada, o estoque baixa e a entrada aparece no financeiro.</p></div>
+                </li>
+              </ol>
+              <div class="pix-soon__now">
+                <span class="material-symbols-rounded" aria-hidden="true">point_of_sale</span>
+                <p><strong>Enquanto isso, a venda paga no PIX entra normalmente.</strong> Registre em Vendas escolhendo PIX como forma de pagamento: o estoque baixa e o dinheiro aparece no financeiro.</p>
+              </div>
+              <div class="pix-soon__actions">
+                <button class="primary-button" type="button" data-goto-view="sales"><span class="material-symbols-rounded" aria-hidden="true">point_of_sale</span>Registrar venda no PIX</button>
+                <span class="bank-foot__brand">Conexão via <img class="bank-foot__logo" src="/static/logos/pluggy.svg" alt="Pluggy" /> · Open Finance</span>
+              </div>
+              <p class="pix-soon__disclaimer">Protótipo: a conexão ainda não existe e a WageUp não tem parceria com a Pluggy nem com os bancos mostrados.</p>
+            </div>
+
+            <div class="pix-soon__preview" aria-hidden="true">
+              <div class="pix-soon__card">
+                <div class="pix-soon__card-head"><span>Conta conectada</span><span class="pix-soon__tag">Prévia</span></div>
+                <div class="pix-soon__row">
+                  <span class="bank-mark bank-mark--logo"><img src="/static/logos/nubank.svg" alt="" /></span>
+                  <span><strong>Nubank</strong><small data-pix-soon-business>Conta do negócio</small></span>
+                  <span class="pix-soon__ok"><span class="material-symbols-rounded">check_circle</span>Conectada</span>
+                </div>
+                <div class="pix-soon__charge">
+                  <small>Cobrança PIX</small>
+                  <strong class="value-currency">R$ 45,00</strong>
+                  <span>Bolo de pote × 3</span>
+                </div>
+                <ul class="pix-soon__flow">
+                  <li><span class="material-symbols-rounded">account_balance</span>Cai na conta do negócio, no Nubank</li>
+                  <li><span class="material-symbols-rounded">inventory_2</span>Estoque baixa sozinho</li>
+                  <li><span class="material-symbols-rounded">receipt_long</span>Entrada lançada no financeiro</li>
+                </ul>
+              </div>
+              <div class="bank-cta__marks pix-soon__banks">
+                <span class="bank-mark bank-mark--logo"><img src="/static/logos/nubank.svg" alt="" /></span>
+                <span class="bank-mark bank-mark--logo bank-mark--fill"><img src="/static/logos/itau.svg" alt="" /></span>
+                <span class="bank-mark bank-mark--logo"><img src="/static/logos/bb.svg" alt="" /></span>
+                <span class="bank-mark bank-mark--rest">+5</span>
+              </div>
             </div>
           </div>
           <div class="work-panel" data-pix-only>

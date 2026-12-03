@@ -653,7 +653,7 @@ function obRenderSummary({ taxa, imposto, meta }) {
       <span><strong>${escapeHtml(titulo)}</strong><small>${escapeHtml(detalhe || "")}</small></span></li>`).join("");
   document.querySelector("#obPixNote").textContent = canManagePayments()
     ? "Esta conta gera cobranças PIX com QR Code pela Abacate Pay, e o pagamento entra sozinho no financeiro."
-    : "Nesta versão, a cobrança por PIX usa uma conta única da Abacate Pay e fica liberada só na conta de demonstração. Você registra vendas pagas no PIX normalmente.";
+    : "Em breve você conecta a conta do seu negócio pela Pluggy (Open Finance) e recebe as cobranças direto nela. Até lá, registre as vendas pagas no PIX em Vendas.";
 }
 
 document.querySelectorAll("[data-ob-finish]").forEach((botao) => {
@@ -696,7 +696,7 @@ function tourSteps() {
     { alvo: '.side-nav [data-view="overview"]', titulo: "Visão geral", texto: "O resumo do mês: quanto entrou, quanto saiu, o lucro e quanto falta para a meta. Os insights da IA apontam o que fazer em seguida." },
     { alvo: "[data-nav-group] .nav-group__toggle", titulo: "Financeiro", texto: pix
       ? "Movimentações, importação do extrato do banco, cobranças PIX com QR Code e o assistente de IA que responde sobre o seu dinheiro."
-      : "Movimentações, importação do extrato do banco e o assistente de IA que responde sobre o seu dinheiro. O PIX fica desligado nesta conta." },
+      : "Movimentações, importação do extrato do banco e o assistente de IA que responde sobre o seu dinheiro. Em PIX, veja como vai funcionar a cobrança direto na conta do seu negócio." },
     { alvo: '.side-nav [data-view="sales"]', titulo: "Vendas", texto: "Registre cada venda: o estoque baixa, a entrada cai no financeiro e o lucro real da venda fica gravado." },
     { alvo: '.side-nav [data-view="products"]', titulo: "Produtos", texto: "O catálogo com a margem de verdade: custo, embalagem, taxa da maquininha e imposto entram na conta." },
     { alvo: '.side-nav [data-view="app-marketing"]', titulo: "Marketing", texto: "A IA cruza vendas, margem e estoque e diz o que divulgar. Cada ação sai com legenda e imagem prontas." },
@@ -1638,6 +1638,8 @@ function applyUserPermissions() {
   // PIX: quem não gera cobrança vê o motivo, não uma tela vazia.
   const pix = canManagePayments();
   document.querySelector("#pixLocked").hidden = pix;
+  const contaDoNegocio = document.querySelector("[data-pix-soon-business]");
+  if (contaDoNegocio) contaDoNegocio.textContent = `Conta de ${currentUser?.business_name || "seu negócio"}`;
   document.querySelectorAll("[data-pix-only]").forEach((item) => { item.hidden = !pix; });
 }
 

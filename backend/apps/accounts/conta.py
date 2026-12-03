@@ -406,11 +406,11 @@ def conexoes_view(request):
         itens.append({
             "key": "pix",
             "name": "PIX",
-            "provider": "Abacate Pay",
-            "status": "off",
+            "provider": "Pluggy · Open Finance",
+            "status": "soon",
             "detail": (
-                "Nesta versão o PIX usa uma conta única da Abacate Pay e fica liberado só na "
-                "conta de demonstração. Registre a venda no PIX normalmente em Vendas."
+                "Em breve: conecte a conta do seu negócio e receba as cobranças PIX direto nela. "
+                "Até lá, registre a venda paga no PIX em Vendas."
             ),
         })
     ultimo = StatementImport.objects.filter(business=negocio).first()

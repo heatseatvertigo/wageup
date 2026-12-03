@@ -211,8 +211,8 @@ class ConexoesTests(_ContaBase):
     def test_conta_comum_ve_extrato_e_pix_desligado(self):
         _, _, membro = self._conta("leo@wageup.local", "member", "Marmitas do Léo")
         itens = {i["key"]: i for i in membro.get("/api/auth/connections/").json()["items"]}
-        self.assertEqual(itens["pix"]["status"], "off")
-        self.assertIn("demonstração", itens["pix"]["detail"])
+        self.assertEqual(itens["pix"]["status"], "soon")
+        self.assertIn("conta do seu negócio", itens["pix"]["detail"])
         self.assertEqual(itens["statement"]["status"], "available")
 
 
