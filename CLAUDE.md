@@ -6,6 +6,7 @@ Plataforma para microempreendedores brasileiros (TCC). Permite gestão financeir
 
 Toda conta é dona do próprio negócio e usa a plataforma inteira: financeiro (movimentações, extrato, meta, insights, assistente), vendas, produtos e marketing com IA. Conta nova passa pelo cadastro guiado e pelo tour antes de entrar.
 A única diferença de papel é o **PIX**: só a conta com role **admin** (`WAGEUP_ADMIN_EMAILS`, hoje a de demonstração) gera cobrança, porque a Abacate Pay do TCC é uma conta única. As outras (**member**) veem na tela do PIX o protótipo da cobrança na própria conta, pela Pluggy.
+O **operador** (role `operator`, criado por `criar_operador`) não tem negócio: entra pelo mesmo login e cai no painel da plataforma, só com números agregados.
 
 O escopo completo está em `Escopo TCC.pdf`, dentro de `docs/` (pasta local, não versionada).
 
@@ -41,6 +42,7 @@ Todos os ViewSets filtram por `business__owner=request.user`. Nunca use `queryse
 
 - Financeiro, vendas, produtos e marketing: `IsAuthenticated` + filtro por `business` (toda conta vê o próprio).
 - `CanManagePayments` (em `accounts/permissions.py`, com o apelido antigo `IsAdminRole`): só no PIX. Verifica `UserProfile.role == "admin"` ou `is_staff/is_superuser`.
+- `IsOperator`: só o painel da plataforma (`/api/platform/overview/`), role `operator`.
 - Quem é admin: definido pela env var `WAGEUP_ADMIN_EMAILS` (lista de e-mails separados por vírgula). `UserProfile.can_access_finance` é sempre verdadeiro; `can_manage_payments` é o que separa.
 - O frontend esconde módulos financeiros via `canAccessFinance()` baseado em `user.can_access_finance`
 
@@ -146,6 +148,8 @@ O `.env` só é lido quando o servidor sobe: depois de mudar uma chave, reinicie
 
 Conta de demonstração (apresentação do TCC): `python backend/manage.py seed_demo` cria `demo@wageup.local` com dois meses de vendas, despesas, meta, PIX pago e pendente, campanha e um produto em cada situação do marketing. Sem `--password`, gera e imprime uma senha. `--reset` recria; ele só apaga conta com o marcador `DEMO-WAGEUP` em `Business.document`. As datas são relativas ao dia em que o comando roda: rode de novo perto da apresentação. Para produção, rode a partir da sua máquina com `DATABASE_URL` apontando para o Neon.
 
+Operador da plataforma: `python backend/manage.py criar_operador --email operador@wageup.local` pede a senha no terminal e cria a conta que entra no painel. Rodar de novo troca a senha; um e-mail de cliente é recusado. Para produção, mesmo esquema do `seed_demo`, com `DATABASE_URL` apontando para o Neon.
+
 Acesse `http://localhost:8000`. O frontend é servido na raiz (`/`).
 
 ---
@@ -156,6 +160,7 @@ Acesse `http://localhost:8000`. O frontend é servido na raiz (`/`).
 POST   /api/auth/register/                   # Cria user + UserProfile + Business
 POST   /api/auth/login/
 GET    /api/auth/me/
+GET    /api/platform/overview/             # Só operador: números agregados da plataforma, sem dado de conta
 PATCH  /api/auth/onboarding/
 POST   /api/auth/password-reset/            # Pede o link de recuperacao por e-mail
 POST   /api/auth/password-reset/confirm/    # Troca a senha usando uid + token do link
@@ -268,6 +273,8 @@ GET             /api/health/                 # Health check (aberto, sem throttl
 
 34. **Leituras guardadas por 60 s e telas pré-carregadas** (`cachedGet` e `prefetchViews` no `app.js`): no Render free cada ida ao servidor custa, e as telas buscavam tudo de novo a cada clique. `cachedGet` guarda a resposta de leituras das telas (vendas do mês, lucro por produto, produtos e campanhas do marketing, negócio, conexões) por 60 s; qualquer gravação pelo `apiRequest` (método diferente de GET) e qualquer `render()` com dados novos (que sobe o `dataVersion`) invalidam tudo, então a tela nunca mostra o que já mudou. Depois de abrir o app, com o navegador ocioso, `prefetchViews` busca o que as outras telas vão pedir, inclusive as imagens das campanhas e as recomendações do marketing. Sair limpa o cache e o perfil guardado: outra pessoa pode entrar em seguida no mesmo navegador. Rota que lista registros não pode ler `objeto.relacao.id` no serializer: busca a relação inteira por linha (a lista de vendas fazia 14 consultas; com `product_id` direto, faz 2).
 
+35. **Painel da plataforma só com números somados** (`apps/accounts/plataforma.py`, `#operator` no `index.html`): a WageUp é SaaS, então o operador acompanha o uso, não os clientes. Ele entra pelo mesmo login e `openApp` o manda ao painel (`is_operator` no `/auth/me/`). A rota devolve contas, cadastros por dia, funil (cadastro guiado → produto → venda → IA → extrato), uso no mês, segmentos, cadastros recentes sem nome nem e-mail e o estado das integrações. Nenhuma resposta traz nome, e-mail, produto, venda ou lançamento de uma conta (teste em `test_plataforma.py`), e a conta de demonstração (`Business.document == "DEMO-WAGEUP"`) fica fora dos números. O operador não tem `Business`: `can_access_finance` e `can_manage_payments` são falsos. Ele é criado só por comando (`criar_operador`), nunca pelo cadastro do site, e o comando recusa e-mail de cliente para não tirar o negócio de ninguém. O Django admin (`/admin/`) continua existindo para suporte técnico, mas não é o painel mostrado.
+
 ---
 
 ## Deploy no Render + Neon
@@ -307,6 +314,8 @@ Para domínio próprio: configurar `CUSTOM_DOMAIN=seudominio.com` nas variáveis
 - [backend/apps/finance/statements/](backend/apps/finance/statements/) — leitura de extrato bancário, um módulo por formato
 - [backend/apps/finance/tests.py](backend/apps/finance/tests.py) — testes da leitura de OFX e da importação
 - [backend/apps/accounts/throttles.py](backend/apps/accounts/throttles.py) — limites de requisição por rota
+- [backend/apps/accounts/plataforma.py](backend/apps/accounts/plataforma.py) — painel da plataforma (operador), só números agregados
+- [backend/apps/accounts/management/commands/criar_operador.py](backend/apps/accounts/management/commands/criar_operador.py) — cria ou troca a senha do operador
 - [backend/apps/accounts/hashers.py](backend/apps/accounts/hashers.py) — Argon2 com a configuração mínima da OWASP
 - [backend/apps/businesses/management/commands/seed_demo.py](backend/apps/businesses/management/commands/seed_demo.py) — conta de demonstração com dados realistas
 - [frontend/app.js](frontend/app.js) — toda a lógica do SPA

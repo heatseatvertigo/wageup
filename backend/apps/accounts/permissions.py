@@ -21,3 +21,15 @@ class CanManagePayments(BasePermission):
 
 # Nome antigo, mantido para quem ainda importa.
 IsAdminRole = CanManagePayments
+
+
+class IsOperator(BasePermission):
+    """Painel da plataforma: so a conta com role "operator"."""
+
+    message = "Apenas o operador da plataforma acessa este painel."
+
+    def has_permission(self, request, view):
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+        return getattr(getattr(user, "profile", None), "role", None) == "operator"

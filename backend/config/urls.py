@@ -25,12 +25,14 @@ from apps.finance.views import (
     finance_assistant,
     finance_goal,
 )
+from apps.accounts.plataforma import painel_view
 from .views import frontend_asset, frontend_index, health_check
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/health/', health_check, name='health-check'),
     path('api/auth/', include('apps.accounts.urls')),
+    path('api/platform/overview/', painel_view, name='platform-overview'),
     path('api/products/', include('apps.products.urls')),
     path('api/transactions/', include('apps.finance.urls')),
     path('api/finance/goal/', finance_goal, name='finance-goal'),
