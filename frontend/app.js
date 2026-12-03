@@ -824,6 +824,160 @@ document.querySelectorAll("[data-tour-start]").forEach((botao) => {
   botao.addEventListener("click", () => startTour());
 });
 
+// ─── Painel da plataforma (operador) ─────────────────────────────────────────
+// Só a conta com role "operator" chega aqui, pelo mesmo login. A rota devolve
+// números somados: nada nesta tela identifica uma conta.
+
+const operatorShell = document.querySelector("#operator");
+const OP_STEP_LABEL = { onboarding: "Cadastro", product: "Produto", sale: "Venda", ai: "IA" };
+
+function showOperatorPanel() {
+  siteShell.classList.add("is-hidden");
+  authShell.classList.add("is-hidden");
+  appShell.classList.add("is-hidden");
+  onboardingShell.classList.add("is-hidden");
+  operatorShell.classList.remove("is-hidden");
+  document.querySelector("#opWho").textContent = `${currentUser?.name || "Operador"} · operador`;
+  window.scrollTo({ top: 0, behavior: "instant" });
+  loadOperatorPanel();
+}
+
+async function loadOperatorPanel() {
+  const aviso = document.querySelector("#opUpdated");
+  aviso.textContent = "Carregando os números...";
+  let dados;
+  try {
+    dados = await apiRequest("/platform/overview/");
+  } catch (erro) {
+    aviso.textContent = `Não foi possível carregar o painel: ${erro.message}`;
+    return;
+  }
+  const hora = new Date(dados.generated_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  aviso.textContent = `Atualizado às ${hora}. A conta de demonstração não entra nos números.`;
+  renderOperatorKpis(dados);
+  renderOperatorSignups(dados.signups);
+  renderOperatorBars("#opFunnel", dados.funnel.map((e) => ({ label: e.label, count: e.count })), dados.accounts.total, "contas");
+  renderOperatorBars("#opSegments", dados.segments.map((e) => ({ label: e.segment, count: e.count })), dados.accounts.total, "contas");
+  renderOperatorUsage(dados);
+  renderOperatorRecent(dados.recent);
+  renderOperatorIntegrations(dados.integrations);
+  const demo = dados.demo_accounts;
+  document.querySelector("#opDemoNote").textContent = demo
+    ? `${demo} ${demo === 1 ? "conta de demonstração fica" : "contas de demonstração ficam"} fora dos números, para eles falarem só de clientes.`
+    : "";
+}
+
+function opPercent(parte, todo) {
+  return todo ? Math.round((parte / todo) * 100) : 0;
+}
+
+function renderOperatorKpis(dados) {
+  const c = dados.accounts;
+  const cartoes = [
+    ["Contas de clientes", c.total, `${c.new_30d} nos últimos 30 dias`],
+    ["Novas na semana", c.new_7d, "Cadastros dos últimos 7 dias"],
+    ["Concluíram o cadastro", `${opPercent(c.onboarding_done, c.total)}%`, `${c.onboarding_done} de ${c.total} contas`],
+    ["Ativas na semana", c.active_7d, "Venda, lançamento, produto ou campanha em 7 dias"]
+  ];
+  document.querySelector("#opKpis").innerHTML = cartoes.map(([rotulo, valor, detalhe]) => `
+    <article class="summary-card">
+      <span>${escapeHtml(rotulo)}</span>
+      <strong>${escapeHtml(String(valor))}</strong>
+      <small class="summary-card__delta">${escapeHtml(detalhe)}</small>
+    </article>`).join("");
+}
+
+// Colunas por dia. Uma série só: uma cor, sem legenda; o título diz o que é.
+function renderOperatorSignups(dias) {
+  const maior = Math.max(1, ...dias.map((d) => d.count));
+  const total = dias.reduce((soma, d) => soma + d.count, 0);
+  const rotulo = (iso) => new Date(`${iso}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  document.querySelector("#opSignups").innerHTML = `
+    <div class="op-columns__plot" role="img" aria-label="${total} cadastros nos últimos 30 dias">
+      ${dias.map((d) => `
+        <span class="op-columns__slot" title="${rotulo(d.date)}: ${d.count} ${d.count === 1 ? "cadastro" : "cadastros"}">
+          <i style="transform: scaleY(${d.count / maior})"></i>
+        </span>`).join("")}
+    </div>
+    <div class="op-columns__axis"><span>${rotulo(dias[0].date)}</span><span>${maior} no dia de pico</span><span>Hoje</span></div>
+    <table class="sr-only"><caption>Cadastros por dia</caption><tbody>
+      ${dias.map((d) => `<tr><th scope="row">${rotulo(d.date)}</th><td>${d.count}</td></tr>`).join("")}
+    </tbody></table>`;
+}
+
+// Barras horizontais com o número escrito: o valor nunca depende só do tamanho.
+function renderOperatorBars(seletor, itens, base, unidade) {
+  const lista = document.querySelector(seletor);
+  if (!itens.length || !base) {
+    lista.innerHTML = `<li class="op-bars__empty">Nenhuma conta de cliente ainda.</li>`;
+    return;
+  }
+  const maior = Math.max(1, ...itens.map((i) => i.count));
+  lista.innerHTML = itens.map((item) => `
+    <li class="op-bars__row" title="${escapeHtml(item.label)}: ${item.count} ${unidade} (${opPercent(item.count, base)}%)">
+      <span class="op-bars__label">${escapeHtml(item.label)}</span>
+      <span class="op-bars__track"><i style="transform: scaleX(${item.count / maior})"></i></span>
+      <span class="op-bars__value">${item.count}<small>${opPercent(item.count, base)}%</small></span>
+    </li>`).join("");
+}
+
+function renderOperatorUsage(dados) {
+  const u = dados.usage_month;
+  const [ano, mes] = dados.month.split("-");
+  document.querySelector("#opMonth").textContent = `${CAL_MONTHS[Number(mes) - 1]} de ${ano}`;
+  const itens = [
+    ["point_of_sale", "Vendas registradas", u.sales],
+    ["payments", "Faturado pelos negócios", `<span class="value-currency">${formatMoney(Number(u.sales_total))}</span>`, true],
+    ["inventory_2", "Produtos no catálogo", u.products],
+    ["campaign", "Campanhas geradas", u.campaigns],
+    ["image", "Imagens de campanha", u.campaign_images],
+    ["upload_file", "Lançamentos importados de extrato", u.statement_lines],
+    ["qr_code_2", "PIX pagos", u.pix_paid]
+  ];
+  document.querySelector("#opUsage").innerHTML = itens.map(([icone, rotulo, valor, html]) => `
+    <div class="op-usage__item">
+      <span class="material-symbols-rounded" aria-hidden="true">${icone}</span>
+      <dt>${escapeHtml(rotulo)}</dt>
+      <dd>${html ? valor : escapeHtml(String(valor))}</dd>
+    </div>`).join("");
+}
+
+function renderOperatorRecent(recentes) {
+  const box = document.querySelector("#opRecent");
+  if (!recentes.length) {
+    box.innerHTML = `<p class="empty-state">Nenhum cadastro de cliente ainda.</p>`;
+    return;
+  }
+  const quando = (iso) => {
+    const dias = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+    if (dias <= 0) return "Hoje";
+    if (dias === 1) return "Ontem";
+    return `Há ${dias} dias`;
+  };
+  box.innerHTML = `<table class="op-table">
+    <thead><tr><th scope="col">Entrou</th><th scope="col">Segmento</th><th scope="col">Etapas</th></tr></thead>
+    <tbody>${recentes.map((r) => `<tr>
+      <td>${quando(r.joined_at)}</td>
+      <td>${escapeHtml(r.segment)}</td>
+      <td><span class="op-steps">${Object.entries(OP_STEP_LABEL).map(([chave, nome]) => `
+        <span class="op-step ${r[chave] ? "is-done" : ""}"><span class="material-symbols-rounded" aria-hidden="true">${r[chave] ? "check_circle" : "radio_button_unchecked"}</span>${nome}<span class="sr-only">${r[chave] ? ": feito" : ": ainda não"}</span></span>`).join("")}
+      </span></td>
+    </tr>`).join("")}</tbody></table>`;
+}
+
+function renderOperatorIntegrations(itens) {
+  document.querySelector("#opIntegrations").innerHTML = itens.map((i) => `
+    <li class="op-integration">
+      <span><strong>${escapeHtml(i.name)}</strong><small>${escapeHtml(i.detail)}</small></span>
+      <span class="status-badge status-badge--${i.active ? "positive" : "neutral"}">
+        <span class="material-symbols-rounded" aria-hidden="true">${i.active ? "check_circle" : "do_not_disturb_on"}</span>${i.active ? "Ligada" : "Desligada"}
+      </span>
+    </li>`).join("");
+}
+
+document.querySelector("[data-op-refresh]").addEventListener("click", loadOperatorPanel);
+document.querySelector("[data-op-logout]").addEventListener("click", () => logout());
+
 // ─── Movimentações: criar, editar e filtrar ─────────────────────────────────
 
 document.querySelector("#openTxModal")?.addEventListener("click", () => openTxModal(null));
@@ -1465,6 +1619,11 @@ function openEntryFlow(tab = "login") {
 }
 
 async function openApp() {
+  // O operador entra pelo mesmo login e vai para o painel da plataforma.
+  if (currentUser?.is_operator) {
+    showOperatorPanel();
+    return;
+  }
   if (!currentUser?.onboarding_completed) {
     showOnboarding();
     return;
@@ -1566,6 +1725,7 @@ async function logout() {
   forgetCachedReads();
   forgetProfile();
   appShell.classList.add("is-hidden");
+  operatorShell.classList.add("is-hidden");
   onboardingShell.classList.add("is-hidden");
   siteShell.classList.remove("is-hidden");
   sidebar.classList.remove("open");

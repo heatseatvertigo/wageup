@@ -3468,6 +3468,73 @@
       </main>
     </section>
 
+    <!-- PAINEL DA PLATAFORMA: só a conta de operador. Números agregados,
+         nenhum dado de uma conta específica. -->
+    <section class="op-shell is-hidden" id="operator" aria-label="Painel da plataforma">
+      <header class="op-top">
+        <span class="op-top__brand">
+          <span class="lp-logo"><span class="lp-logo__text">wage<span class="lp-logo__up">up</span></span><span class="lp-logo__tick" aria-hidden="true"></span></span>
+          <span class="op-top__tag">Painel da plataforma</span>
+        </span>
+        <span class="op-top__actions">
+          <button class="ghost-button" type="button" data-op-refresh><span class="material-symbols-rounded" aria-hidden="true">refresh</span>Atualizar</button>
+          <button class="ghost-button" type="button" data-op-logout><span class="material-symbols-rounded" aria-hidden="true">logout</span>Sair</button>
+        </span>
+      </header>
+
+      <main class="op-main" id="opMain" tabindex="-1">
+        <div class="op-head">
+          <p class="op-head__eyebrow" id="opWho">Operador</p>
+          <h1 class="op-head__title">Como a WageUp está sendo usada</h1>
+          <p class="op-head__lead" id="opUpdated" aria-live="polite">Carregando os números...</p>
+        </div>
+
+        <div class="summary-grid summary-grid--quad" id="opKpis"></div>
+
+        <div class="op-grid">
+          <section class="work-panel" aria-labelledby="opSignupsTitle">
+            <div class="panel-heading"><h3 id="opSignupsTitle">Cadastros por dia</h3><span>Últimos 30 dias</span></div>
+            <div class="op-columns" id="opSignups"></div>
+          </section>
+          <section class="work-panel" aria-labelledby="opFunnelTitle">
+            <div class="panel-heading"><h3 id="opFunnelTitle">Até onde as contas chegam</h3><span>Contas em cada etapa</span></div>
+            <ol class="op-bars" id="opFunnel"></ol>
+          </section>
+        </div>
+
+        <div class="op-grid">
+          <section class="work-panel" aria-labelledby="opUsageTitle">
+            <div class="panel-heading"><h3 id="opUsageTitle">Uso no mês</h3><span id="opMonth"></span></div>
+            <dl class="op-usage" id="opUsage"></dl>
+          </section>
+          <section class="work-panel" aria-labelledby="opSegmentsTitle">
+            <div class="panel-heading"><h3 id="opSegmentsTitle">Segmentos dos negócios</h3><span>Contas por segmento</span></div>
+            <ol class="op-bars" id="opSegments"></ol>
+          </section>
+        </div>
+
+        <div class="op-grid">
+          <section class="work-panel" aria-labelledby="opRecentTitle">
+            <div class="panel-heading"><h3 id="opRecentTitle">Cadastros recentes</h3><span>Sem nome nem e-mail</span></div>
+            <div class="op-recent" id="opRecent"></div>
+          </section>
+          <section class="work-panel" aria-labelledby="opIntegrationsTitle">
+            <div class="panel-heading"><h3 id="opIntegrationsTitle">Integrações</h3><span>Ligadas nesta instalação</span></div>
+            <ul class="op-integrations" id="opIntegrations"></ul>
+          </section>
+        </div>
+
+        <section class="op-privacy" aria-labelledby="opPrivacyTitle">
+          <span class="material-symbols-rounded" aria-hidden="true">shield_lock</span>
+          <div>
+            <h2 id="opPrivacyTitle">O que o operador não vê</h2>
+            <p>Este painel mostra só números somados. Nenhuma tela do operador abre o nome, o e-mail, os produtos, as vendas, o extrato ou as conversas com a IA de uma conta. Cada negócio é dono dos próprios dados, como pede a LGPD: ele mesmo exporta ou apaga tudo em Configurações.</p>
+            <p id="opDemoNote"></p>
+          </div>
+        </section>
+      </main>
+    </section>
+
     <!-- ACESSIBILIDADE: painel de preferências (a11y.js) -->
     <button class="a11y-trigger" id="a11yTrigger" type="button" aria-expanded="false" aria-controls="a11yPanel" aria-label="Acessibilidade (Alt + A)" title="Acessibilidade (Alt + A)">
       <span class="material-symbols-rounded" aria-hidden="true">accessibility_new</span>

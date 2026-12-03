@@ -71,6 +71,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
     is_admin = serializers.SerializerMethodField()
     can_access_finance = serializers.BooleanField(read_only=True)
     can_manage_payments = serializers.BooleanField(read_only=True)
+    is_operator = serializers.BooleanField(read_only=True)
     # Taxa e imposto que o produto novo ja recebe preenchidos (Configuracoes).
     default_fee_percent = serializers.SerializerMethodField()
     default_tax_percent = serializers.SerializerMethodField()
@@ -86,6 +87,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
             "is_admin",
             "can_access_finance",
             "can_manage_payments",
+            "is_operator",
             "default_fee_percent",
             "default_tax_percent",
         ]

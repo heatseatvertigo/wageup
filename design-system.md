@@ -571,6 +571,14 @@ rótulo.
   `--color-text-primary`). Cartão branco ao lado do item, ou embaixo no celular. Só `transform`
   e `opacity` animam
 
+### Painel da plataforma (operador)
+- Faixa do topo no floresta, com o logo e o selo "Painel da plataforma"; fixa só a partir de 48rem
+- Cartões de número (`.summary-grid--quad`) e painéis em pares (`.op-grid`), no fundo `--color-bg`
+- Gráficos de uma série: uma cor (`--color-brand-mid`, `--color-brand-ink` no hover), sem
+  legenda, com o valor escrito ao lado e uma tabela `.sr-only` para leitor de tela. Colunas
+  presas na base com ponta de 4px; barras horizontais animam só `scaleX`
+- O bloco "O que o operador não vê" fecha a página no floresta
+
 ### Dashboard (app)
 - Background geral: `--color-bg`; sidebar no floresta do site (ver 7.10)
 - Cada tela (`.view`) é uma coluna de `.summary-grid` e `.work-panel`, com `gap: --space-8`
