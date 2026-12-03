@@ -13,6 +13,13 @@ paga e pendente, campanha e um produto em cada situacao do marketing
 As datas sao relativas ao dia em que o comando roda: rodado de novo antes da
 apresentacao, a demonstracao continua com "vendas caindo" na ultima semana.
 
+Comeco de mes: os cartoes da visao geral, a meta e o "quanto falta por dia"
+olham o mes corrente. Rodado no dia 2, o mes teria so dois dias de vendas
+comuns e a tela pareceria vazia. Nos primeiros dias do mes (ate o dia
+DIAS_DE_MES_REFORCADOS) a confeitaria recebe as encomendas de festa: caixas
+grandes de brigadeiro, bolo de aniversario e torta. E o mesmo negocio ficticio,
+so com o movimento de quem abre o mes com pedidos de fim de ano.
+
 Seguranca: o negocio criado leva o marcador DEMO_MARKER em `document`. O
 --reset so apaga uma conta que tenha esse marcador, para o comando nunca
 servir de atalho para apagar a conta de alguem.
@@ -41,6 +48,8 @@ DEMO_MARKER = "DEMO-WAGEUP"
 DEFAULT_EMAIL = "demo@wageup.local"
 BUSINESS_NAME = "Doces da Ana"
 DIAS_DE_HISTORICO = 60
+# Ate este dia do mes, os dias do mes corrente ganham as encomendas de festa.
+DIAS_DE_MES_REFORCADOS = 10
 
 # Estoque de partida alto para as vendas do historico nunca esbarrarem no
 # limite; no fim cada produto recebe o estoque "de hoje".
@@ -155,11 +164,20 @@ class Command(BaseCommand):
                 payment_method=forma(), occurred_at=quando, user=user,
             )
 
+        inicio_do_mes = hoje.replace(day=1)
+        comeco_do_mes = hoje.day <= DIAS_DE_MES_REFORCADOS
+
         for dias in range(DIAS_DE_HISTORICO, -1, -1):
             dia = hoje - timedelta(days=dias)
             if dia.weekday() == 0 and dias > 0:  # segunda: confeitaria fechada
                 continue
             vender("brigadeiro", rnd.randint(6, 14) + (3 if dias < 14 else 0), dias)
+            # Encomendas de festa nos primeiros dias do mês (ver docstring). O
+            # bolo de pote fica de fora: ele precisa continuar caindo.
+            if comeco_do_mes and dia >= inicio_do_mes:
+                vender("brigadeiro", rnd.randint(40, 70), dias)
+                vender("encomenda", rnd.randint(1, 2), dias)
+                vender("torta", 1, dias)
             # Bolo de pote: vendia bem e caiu na última semana.
             if dias <= 7:
                 if dias in (2, 5):
@@ -234,7 +252,10 @@ class Command(BaseCommand):
         )
         record_finance_income(pago)
         pago.save(update_fields=["metadata"])
-        quando = agora - timedelta(days=2)
+        # Dois dias atrás, mas dentro do mês corrente: o PIX pago entra nos
+        # números do mês que a tela mostra.
+        inicio_do_mes = agora.replace(day=1, hour=9, minute=0, second=0, microsecond=0)
+        quando = min(max(agora - timedelta(days=2), inicio_do_mes), agora)
         Payment.objects.filter(pk=pago.pk).update(created_at=quando)
         Transaction.objects.filter(pk=pago.metadata["finance_transaction_id"]).update(occurred_at=quando)
         Sale.objects.filter(payment=pago).update(occurred_at=quando)

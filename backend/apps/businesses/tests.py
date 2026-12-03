@@ -51,6 +51,20 @@ class SeedDemoTests(TestCase):
         self.assertTrue(Sale.objects.filter(business=business, payment__isnull=False).exists())
         self.assertTrue(Payment.objects.filter(business=business, status=Payment.Status.PENDING).exists())
 
+    def test_mes_corrente_nunca_fica_vazio(self):
+        # A visão geral olha o mês corrente. Rodado no começo do mês, a
+        # demonstração ainda precisa mostrar dinheiro entrando e meta andando.
+        from apps.finance.goals import faturamento_do_mes
+
+        self._rodar("--password", "senha-de-teste-123")
+        business = Business.objects.get(owner__email=EMAIL)
+        hoje = timezone.localdate()
+        self.assertGreaterEqual(faturamento_do_mes(business, hoje.year, hoje.month), 400)
+        self.assertTrue(Sale.objects.filter(
+            business=business, payment__isnull=False,
+            occurred_at__date__gte=hoje.replace(day=1),
+        ).exists())
+
     def test_sem_senha_gera_e_imprime_uma(self):
         saida = self._rodar()
 
