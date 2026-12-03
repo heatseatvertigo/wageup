@@ -14,13 +14,18 @@ class UserProfile(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    # Cada conta e dona do proprio negocio e ve o proprio financeiro inteiro:
+    # movimentacoes, extrato, meta, insights e assistente.
     @property
     def can_access_finance(self):
-        return self.role == self.Role.ADMIN or self.user.is_staff or self.user.is_superuser
+        return True
 
+    # O PIX passa pela Abacate Pay, que no TCC e uma conta unica: cobranca
+    # gerada por qualquer cadastro cairia nessa conta. So as contas de
+    # WAGEUP_ADMIN_EMAILS (a de demonstracao) geram PIX.
     @property
     def can_manage_payments(self):
-        return self.can_access_finance
+        return self.role == self.Role.ADMIN or self.user.is_staff or self.user.is_superuser
 
     def __str__(self):
         return f"{self.user.email or self.user.username} ({self.role})"

@@ -1,8 +1,9 @@
 """Testes do perfil e das configuracoes da conta (apps/accounts/conta.py).
 
 O que este arquivo trava: cada rota so enxerga o negocio de quem pede; trocar
-e-mail, trocar senha e apagar a conta pedem a senha atual; o membro nao recebe
-dado do financeiro; nenhuma chave de integracao sai na resposta.
+e-mail, trocar senha e apagar a conta pedem a senha atual; toda conta ve o
+proprio financeiro, mas so a conta liberada gera PIX; nenhuma chave de
+integracao sai na resposta; conta nova passa pelo cadastro guiado.
 """
 import json
 from decimal import Decimal
@@ -70,12 +71,15 @@ class PerfilTests(_ContaBase):
         nomes = [p["name"] for p in self.client.get("/api/auth/profile/").json()["products"]]
         self.assertEqual(nomes, ["Brigadeiro"])
 
-    def test_membro_nao_recebe_financeiro(self):
-        _, _, membro = self._conta("leo@wageup.local", "member", "Marmitas do Léo")
+    def test_conta_comum_ve_meta_mas_nao_pix(self):
+        _, negocio, membro = self._conta("leo@wageup.local", "member", "Marmitas do Léo")
+        from django.utils import timezone
+        from apps.finance.models import Goal
+        Goal.objects.create(business=negocio, month=timezone.localdate().replace(day=1), target_amount=Decimal("2000"))
         dados = membro.get("/api/auth/profile/").json()
-        self.assertIsNone(dados["goal"])
+        self.assertEqual(Decimal(str(dados["goal"]["target"])), Decimal("2000"))
         self.assertIsNone(dados["pix_pending"])
-        self.assertEqual(dados["user"]["role_label"], "Membro")
+        self.assertEqual(dados["user"]["role_label"], "MEI")
 
     def test_admin_ve_pix_pendente(self):
         Payment.objects.create(business=self.negocio, amount=Decimal("45"), status=Payment.Status.PENDING)
@@ -204,11 +208,12 @@ class ConexoesTests(_ContaBase):
         pix = next(i for i in r.json()["items"] if i["key"] == "pix")
         self.assertEqual(pix["status"], "active")
 
-    def test_membro_nao_ve_pix_nem_extrato(self):
+    def test_conta_comum_ve_extrato_e_pix_desligado(self):
         _, _, membro = self._conta("leo@wageup.local", "member", "Marmitas do Léo")
-        chaves = {i["key"] for i in membro.get("/api/auth/connections/").json()["items"]}
-        self.assertNotIn("pix", chaves)
-        self.assertNotIn("statement", chaves)
+        itens = {i["key"]: i for i in membro.get("/api/auth/connections/").json()["items"]}
+        self.assertEqual(itens["pix"]["status"], "soon")
+        self.assertIn("conta do seu negócio", itens["pix"]["detail"])
+        self.assertEqual(itens["statement"]["status"], "available")
 
 
 class ExportacaoTests(_ContaBase):
@@ -229,11 +234,48 @@ class ExportacaoTests(_ContaBase):
         self.assertEqual(len(dados["transactions"]), 1)
         self.assertEqual(dados["account"]["email"], "ana@wageup.local")
 
-    def test_membro_nao_exporta_financeiro(self):
+    def test_conta_comum_exporta_financeiro_sem_pix(self):
         _, _, membro = self._conta("leo@wageup.local", "member", "Marmitas do Léo")
         dados = self._exportar(membro)
-        self.assertNotIn("transactions", dados)
+        self.assertIn("transactions", dados)
         self.assertNotIn("pix_charges", dados)
+
+
+@override_settings(WAGEUP_ADMIN_EMAILS="demo@wageup.local")
+class CadastroGuiadoTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def _cadastrar(self, email):
+        r = APIClient().post("/api/auth/register/", {
+            "name": "Leo", "email": email, "password": SENHA, "business_name": "Marmitas do Léo",
+        }, format="json")
+        self.assertEqual(r.status_code, 201, r.content)
+        cliente = APIClient()
+        cliente.credentials(HTTP_AUTHORIZATION=f"Token {r.json()['token']}")
+        return r.json()["user"], cliente
+
+    def test_conta_nova_passa_pelo_cadastro_guiado(self):
+        # Mesmo com o nome do negocio no formulario, a conta so entra depois
+        # de passar pelas etapas.
+        usuario, cliente = self._cadastrar("leo@wageup.local")
+        self.assertFalse(usuario["onboarding_completed"])
+        r = cliente.patch("/api/auth/onboarding/", {"business_name": "Marmitas do Léo"}, format="json")
+        self.assertTrue(r.json()["onboarding_completed"])
+
+    def test_conta_nova_tem_financeiro_e_nao_tem_pix(self):
+        usuario, cliente = self._cadastrar("leo@wageup.local")
+        self.assertTrue(usuario["can_access_finance"])
+        self.assertFalse(usuario["can_manage_payments"])
+        self.assertEqual(cliente.get("/api/transactions/").status_code, 200)
+        self.assertEqual(cliente.get("/api/finance/goal/").status_code, 200)
+        self.assertEqual(cliente.get("/api/payments/").status_code, 403)
+        r = cliente.post("/api/payments/", {"amount": "10.00"}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_conta_liberada_gera_pix(self):
+        usuario, _ = self._cadastrar("demo@wageup.local")
+        self.assertTrue(usuario["can_manage_payments"])
 
 
 class ValidacaoTests(TestCase):

@@ -6,7 +6,9 @@ from .models import Sale
 
 
 class SaleSerializer(serializers.ModelSerializer):
-    product_id = serializers.UUIDField(source="product.id", read_only=True, allow_null=True)
+    # A chave do produto ja vem na linha da venda: ler "product.id" buscava o
+    # produto inteiro, uma consulta por venda na listagem do mes.
+    product_id = serializers.UUIDField(read_only=True, allow_null=True)
     source = serializers.SerializerMethodField()
 
     class Meta:
