@@ -9,9 +9,9 @@ from rest_framework import status, viewsets
 from rest_framework.exceptions import ValidationError
 from rest_framework.decorators import api_view, parser_classes, permission_classes, throttle_classes
 from rest_framework.parsers import MultiPartParser
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsAdminRole
 from apps.accounts.throttles import AIRateThrottle
 from apps.businesses.models import Business
 from .assistant import AssistantError, ask_assistant
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 class TransactionViewSet(viewsets.ModelViewSet):
     serializer_class = TransactionSerializer
-    permission_classes = [IsAdminRole]
+    permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         if self.request.user.is_superuser:
@@ -60,7 +60,7 @@ class TransactionViewSet(viewsets.ModelViewSet):
 
 
 @api_view(["GET"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 @throttle_classes([AIRateThrottle])
 def business_insights(request):
     """Insights de negócio gerados por IA (com fallback local) para o dashboard."""
@@ -96,7 +96,7 @@ def _resposta_da_meta(business, ano, mes):
 
 
 @api_view(["GET", "PUT", "DELETE"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 def finance_goal(request):
     """Meta de faturamento do mes (?month=AAAA-MM; sem ele, o mes atual).
 
@@ -150,7 +150,7 @@ def _business_or_none(request):
 
 
 @api_view(["GET", "POST"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 def assistant_conversations(request):
     """Lista as conversas do negócio ou começa uma nova."""
     business = _business_or_none(request)
@@ -166,7 +166,7 @@ def assistant_conversations(request):
 
 
 @api_view(["GET", "DELETE"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 def assistant_conversation_detail(request, conversation_id):
     """Mensagens de uma conversa, ou remoção dela."""
     business = _business_or_none(request)
@@ -187,7 +187,7 @@ def assistant_conversation_detail(request, conversation_id):
 
 
 @api_view(["POST"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 @throttle_classes([AIRateThrottle])
 def finance_assistant(request):
     """Recebe uma pergunta, responde e guarda os dois lados da conversa.
@@ -259,7 +259,7 @@ def finance_assistant(request):
 
 
 @api_view(["POST"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 @parser_classes([MultiPartParser])
 def statement_preview(request):
     """Le o extrato enviado e devolve os lancamentos, sem gravar nada."""
@@ -394,7 +394,7 @@ def _ja_lancados_na_plataforma(business, lancamentos, ja_existentes):
 
 
 @api_view(["POST"])
-@permission_classes([IsAdminRole])
+@permission_classes([IsAuthenticated])
 def statement_confirm(request):
     """Grava os lancamentos que o usuario manteve na tela de conferencia."""
     business = _business_or_none(request)

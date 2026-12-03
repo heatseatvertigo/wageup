@@ -9,7 +9,7 @@ from rest_framework.decorators import action, api_view, permission_classes, thro
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
-from apps.accounts.permissions import IsAdminRole
+from apps.accounts.permissions import CanManagePayments
 from apps.businesses.models import Business
 from apps.finance.models import Transaction
 from apps.products.models import Product
@@ -24,7 +24,7 @@ logger = logging.getLogger(__name__)
 
 class PaymentViewSet(viewsets.ModelViewSet):
     serializer_class = PaymentSerializer
-    permission_classes = [IsAdminRole]
+    permission_classes = [CanManagePayments]
 
     def get_queryset(self):
         if self.request.user.is_superuser:

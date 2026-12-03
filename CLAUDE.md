@@ -4,8 +4,8 @@
 
 Plataforma para microempreendedores brasileiros (TCC). Permite gestão financeira simplificada, geração de cobranças via Pix, análise de desempenho e campanhas de marketing com IA.
 
-Usuário **admin**: acessa módulo financeiro completo (transações, PIX via Abacate Pay).
-Usuário **member**: cadastro de produtos, vendas, marketing com IA, onboarding.
+Toda conta é dona do próprio negócio e usa a plataforma inteira: financeiro (movimentações, extrato, meta, insights, assistente), vendas, produtos e marketing com IA. Conta nova passa pelo cadastro guiado e pelo tour antes de entrar.
+A única diferença de papel é o **PIX**: só a conta com role **admin** (`WAGEUP_ADMIN_EMAILS`, hoje a de demonstração) gera cobrança, porque a Abacate Pay do TCC é uma conta única. As outras (**member**) veem a tela do PIX com o motivo.
 
 O escopo completo está em `Escopo TCC.pdf`, dentro de `docs/` (pasta local, não versionada).
 
@@ -26,9 +26,9 @@ backend/apps/
 ├── accounts/     # Auth (Token), UserProfile com role admin/member
 ├── businesses/   # Business (criado automaticamente no cadastro do usuário)
 ├── products/     # Catálogo, cálculo de margem e foto do produto
-├── finance/      # Transações, importação de extrato, insights e assistente — só admin
-├── payments/     # Cobranças PIX via Abacate Pay — só admin
-├── sales/        # Vendas: ligam produto, estoque e financeiro — admin e member
+├── finance/      # Transações, importação de extrato, meta, insights e assistente — toda conta
+├── payments/     # Cobranças PIX via Abacate Pay — só a conta liberada (admin)
+├── sales/        # Vendas: ligam produto, estoque e financeiro — toda conta
 └── marketing/    # Chat de marketing com IA (DeepSeek, Anthropic como alternativa)
 ```
 
@@ -39,8 +39,9 @@ Todos os ViewSets filtram por `business__owner=request.user`. Nunca use `queryse
 
 ### Fluxo de permissões
 
-- `IsAdminRole` (em `accounts/permissions.py`): verifica `UserProfile.role == "admin"` ou `is_staff/is_superuser`
-- Quem é admin: definido pela env var `WAGEUP_ADMIN_EMAILS` (lista de e-mails separados por vírgula)
+- Financeiro, vendas, produtos e marketing: `IsAuthenticated` + filtro por `business` (toda conta vê o próprio).
+- `CanManagePayments` (em `accounts/permissions.py`, com o apelido antigo `IsAdminRole`): só no PIX. Verifica `UserProfile.role == "admin"` ou `is_staff/is_superuser`.
+- Quem é admin: definido pela env var `WAGEUP_ADMIN_EMAILS` (lista de e-mails separados por vírgula). `UserProfile.can_access_finance` é sempre verdadeiro; `can_manage_payments` é o que separa.
 - O frontend esconde módulos financeiros via `canAccessFinance()` baseado em `user.can_access_finance`
 
 ---
@@ -108,7 +109,7 @@ Arquivo `.env` na raiz do projeto (não commitado). Ver `.env.example` para refe
 | `DATABASE_URL` | SQLite local (default `backend/db.sqlite3`), PostgreSQL (Neon) em produção |
 | `ABACATE_PAY_API_KEY` | Chave da Abacate Pay para gerar PIX |
 | `ABACATE_PAY_WEBHOOK_SECRET` | Segredo do webhook da Abacate Pay |
-| `WAGEUP_ADMIN_EMAILS` | E-mails com role admin (ex: `admin@wageup.com`) |
+| `WAGEUP_ADMIN_EMAILS` | E-mails com role admin, os únicos que geram PIX (ex: `demo@wageup.local`) |
 | `ANTHROPIC_API_KEY` | Chave da Anthropic — alternativa à DeepSeek em todos os pontos de IA |
 | `DEEPSEEK_API_KEY` | Chave da DeepSeek — assistente, chat de marketing, insights e recomendações |
 | `DEEPSEEK_BASE_URL` | Endpoint da DeepSeek (default `https://api.deepseek.com`) |
@@ -158,7 +159,7 @@ GET    /api/auth/me/
 PATCH  /api/auth/onboarding/
 POST   /api/auth/password-reset/            # Pede o link de recuperacao por e-mail
 POST   /api/auth/password-reset/confirm/    # Troca a senha usando uid + token do link
-GET    /api/auth/profile/                   # Resumo do perfil: negócio, números do mês, produtos (meta e PIX só admin)
+GET    /api/auth/profile/                   # Resumo do perfil: negócio, números do mês, produtos e meta (PIX pendente só na conta com PIX)
 PATCH/DELETE /api/auth/account/             # Nome e e-mail (e-mail pede senha) / apaga a conta (senha + "EXCLUIR")
 POST   /api/auth/password/                  # Troca a senha logado; devolve token novo e derruba os outros
 GET/PATCH /api/auth/business/               # Perfil do negócio e taxa/imposto padrão dos produtos
@@ -167,19 +168,19 @@ GET    /api/auth/export/                    # Arquivo JSON com os dados da conta
 
 GET/POST        /api/products/               # Filtrado por business do usuário
 GET/POST/DELETE /api/products/<id>/image/    # Foto do produto, guardada no banco
-GET/POST        /api/transactions/           # Só admin, filtrado por business
+GET/POST        /api/transactions/           # Filtrado por business
 POST            /api/transactions/import/preview/    # Lê o extrato enviado, não grava nada
 POST            /api/transactions/import/confirm/    # Grava o que o usuário confirmou
-GET             /api/finance/insights/       # Só admin, insights do mês por IA, com botão de ação no marketing
-GET/PUT/DELETE  /api/finance/goal/?month=AAAA-MM   # Só admin, meta de faturamento do mês e quanto falta
-POST            /api/finance/assistant/      # Só admin, pergunta ao assistente financeiro
+GET             /api/finance/insights/       # Insights do mês por IA, com botão de ação no marketing
+GET/PUT/DELETE  /api/finance/goal/?month=AAAA-MM   # Meta de faturamento do mês e quanto falta
+POST            /api/finance/assistant/      # Pergunta ao assistente financeiro
 GET/POST        /api/finance/assistant/conversations/          # Lista ou cria conversa
 GET/DELETE      /api/finance/assistant/conversations/<uuid>/   # Mensagens ou remoção
-GET/POST        /api/payments/               # Só admin, gera PIX via Abacate Pay
+GET/POST        /api/payments/               # Só a conta liberada (admin), gera PIX via Abacate Pay
 GET             /api/payments/summary/       # Consolidação de recebíveis
 POST            /api/payments/<id>/check/    # Sincroniza status com a Abacate Pay
 POST            /api/payments/webhooks/abacatepay/   # Webhook de confirmação
-GET/POST        /api/sales/?month=AAAA-MM    # Vendas do mês / registra venda (admin e member)
+GET/POST        /api/sales/?month=AAAA-MM    # Vendas do mês / registra venda
 POST            /api/sales/<uuid>/cancel/    # Cancela: devolve estoque e tira a entrada do financeiro
 GET             /api/sales/summary/?month=AAAA-MM   # Lucro realizado por produto no mês
 POST            /api/marketing/chat/         # Pedido livre ao chat de marketing (DeepSeek; Anthropic como alternativa)
@@ -206,7 +207,7 @@ GET             /api/health/                 # Health check (aberto, sem throttl
 
 4. **Token auth (não JWT)**: DRF TokenAuthentication. Simples para TCC, suficiente para o escopo.
 
-5. **Admin via env var**: `WAGEUP_ADMIN_EMAILS` define quem é admin no cadastro. Não há promoção de role por interface — é configuração de deploy.
+5. **Admin via env var**: `WAGEUP_ADMIN_EMAILS` define quem é admin no cadastro, e admin quer dizer só "gera PIX". Não há promoção de role por interface — é configuração de deploy.
 
 6. **Abacate Pay centralizado**: no TCC, todas as cobranças vão para uma conta única de teste (limitação documentada no escopo). A arquitetura futura usaria subcontas.
 
@@ -238,14 +239,14 @@ GET             /api/health/                 # Health check (aberto, sem throttl
 
 20. **PIX de produto vira venda só quando é pago**: o estoque é conferido ao gerar a cobrança, mas a baixa e a venda acontecem na conciliação do pagamento (`record_finance_income`), reaproveitando a entrada do PIX. Como o dinheiro já entrou, ali o estoque não bloqueia: baixa até zero e `Sale.stock_moved` guarda quanto saiu de fato, que é o que volta num estorno.
 
-21. **Member registra venda, mas não vê o financeiro**: cada conta tem o próprio negócio, então a entrada da venda do member cai no financeiro do negócio dele. A visão geral do member mostra só o lucro por produto; cards, calendário e gráfico leem o financeiro e ficam escondidos (`data-admin-only`).
+21. **Toda conta vê o próprio financeiro; só o PIX é restrito**: cada conta tem o próprio negócio, e o MEI que se cadastra precisa importar o extrato, ver o lucro e definir a meta. O que não pode ser de todos é a cobrança: a Abacate Pay do TCC é uma conta só, e um PIX gerado por qualquer cadastro cairia nela. Por isso `can_access_finance` é sempre verdadeiro e `can_manage_payments` vem do role. A tela do PIX, para quem não gera, explica o motivo (`#pixLocked`) em vez de sumir; venda paga no PIX é registrada em Vendas normalmente. Com subcontas da Abacate Pay, cada negócio receberia na própria conta. (Antes o member não via financeiro nenhum, e `data-admin-only` escondia os cards; o atributo continua, hoje sempre visível.)
 
 22. **Extrato não conta duas vezes o que já foi lançado na plataforma** (`_ja_lancados_na_plataforma` em `finance/views.py`): venda, PIX e lançamento manual não têm `external_id`, então a deduplicação por FITID (decisão 17) não os pega, mas o banco mostra o mesmo dinheiro no extrato. Na prévia, uma linha com mesmo tipo, mesmo valor e data a até um dia de distância vem desmarcada com `possible_match`. Cada lançamento casa com uma linha só. É sugestão, não bloqueio: o usuário pode marcar e importar. Venda no cartão (cai dias depois, já com a taxa descontada) não é reconhecida.
 
 23. **Marketing abre em ações, não no chat**: a aba Ações mostra o que fazer a partir das vendas, da margem e do estoque, e cada botão leva a um resultado concreto. A ação de cada produto sai de `tipo_de_acao` em `marketing/recommendations.py`, pela situação dele, nunca pelo texto da IA: prejuízo leva ao preço, sem estoque ao estoque, estoque baixo ao aviso de WhatsApp, o resto à campanha. `POST /api/marketing/actions/` monta o pedido no servidor com o nome do produto vindo do banco e passa pelo mesmo `_conversar` do chat, então a campanha sai igual e "Ajustar no chat" continua a conversa. O aviso de WhatsApp abre o WhatsApp do MEI com o texto (`wa.me/?text=`): a plataforma não envia mensagem, porque não tem lista de clientes nem a API paga do WhatsApp Business.
 
 
-24. **Meta é de faturamento, uma por mês** (`Goal`, `finance/goals.py`): compara com as entradas do mês no financeiro (venda, PIX, manual e extrato), não com o lucro — é o número que o MEI acompanha e o do exemplo do escopo. A conta mora em `progresso_da_meta`, usada pela rota, pelos insights e pelo assistente, para o card e o assistente nunca darem valores diferentes. Só admin, porque lê o financeiro.
+24. **Meta é de faturamento, uma por mês** (`Goal`, `finance/goals.py`): compara com as entradas do mês no financeiro (venda, PIX, manual e extrato), não com o lucro — é o número que o MEI acompanha e o do exemplo do escopo. A conta mora em `progresso_da_meta`, usada pela rota, pelos insights e pelo assistente, para o card e o assistente nunca darem valores diferentes. Toda conta define a própria.
 
 25. **Insights falam do mês e levam à ação** (`finance/insights.py`): entradas, saídas e lucro são do mês corrente, como os cards ao lado; o acumulado contradizia o "Lucro do mês". O insight que cita um produto traz `action` com o tipo de `tipo_de_acao` (decisão 23), e o botão abre o Marketing e dispara `POST /api/marketing/actions/`. É o caminho Financeiro → Insight → Recomendação → Marketing do RF12. O produto que a IA cita é resolvido pelo nome contra o catálogo do negócio; um produto ganha botão uma vez só.
 
@@ -257,11 +258,15 @@ GET             /api/health/                 # Health check (aberto, sem throttl
 
 29. **Site público com uma página por módulo** (`frontend/site.js`): home em `/` e páginas em `/vendas`, `/financeiro`, `/pix`, `/marketing`, `/assistente`, `/para-quem`, `/acessibilidade` e `/perguntas` — cada item do cabeçalho leva a uma página, não a uma âncora da home. Todas são o mesmo `index.html`, cada uma num `.lp-page`; o `site.js` mostra a do endereço e troca com `history.pushState` (links com `data-route`), sem recarregar. O Django serve o HTML nesses caminhos (`config/urls.py`) e redireciona a versão com barra no fim, porque os assets são relativos à raiz. Página nova: um `.lp-page` no HTML, a rota em `ROUTES` do `site.js` e o caminho no `re_path` de `config/urls.py`. O cabeçalho muda de cor pela seção que passa por baixo dele (`data-nav="dark"` nas faixas escuras). A home não usa foto de pessoa nem depoimento: o topo parte da dor do MEI e mostra a plataforma num computador e num celular, desenhados em HTML com os números da conta de demonstração — a plataforma ainda não foi avaliada com clientes reais, então nada ali pode parecer resultado de cliente. O cabeçalho junta ao logo o nome da página ou da seção ao rolar (`data-lockup`, "wageup▲pix") quando cabe antes do primeiro link. A rolagem é a nativa: a Lenis (rolagem com inércia) foi tirada porque travava a página no trackpad, e a rolagem não mexe em variável CSS nem mede o layout a cada evento (ver design-system.md); a única imagem é a campanha gerada pelo marketing (`frontend/landing/`).
 
-30. **Perfil e configurações moram na conta** (`apps/accounts/conta.py`): o botão da conta, no pé da barra lateral, abre um cartão com o resumo do negócio e leva ao Perfil do negócio e às Configurações (Conta, Negócio, Dinheiro, Conexões, Privacidade e dados). Os números do perfil vêm das vendas, que admin e membro veem; meta e PIX pendente só vão para o admin. Trocar e-mail, trocar senha e apagar a conta pedem a senha atual e usam `PasswordCheckRateThrottle` (o `LoginRateThrottle` é de visitante e não conta quem já está logado). Trocar a senha troca o token, derrubando os outros aparelhos. O CNPJ digitado vai em `Business.cnpj`, validado também no formato alfanumérico de 2026; `Business.document` continua sendo o marcador do `seed_demo`. Taxa e imposto padrão (`Business.default_fee_percent`/`default_tax_percent`) só preenchem o produto novo, e "aplicar aos produtos já cadastrados" é opcional. Conexões mostram o estado de cada integração sem expor chave. Exportar dados devolve um JSON (o membro não recebe o financeiro) e excluir a conta apaga o negócio inteiro.
+30. **Perfil e configurações moram na conta** (`apps/accounts/conta.py`): o botão da conta, no pé da barra lateral, abre um cartão com o resumo do negócio e leva ao Perfil do negócio e às Configurações (Conta, Negócio, Dinheiro, Conexões, Privacidade e dados). Os números do perfil vêm das vendas e a meta vale para toda conta; PIX pendente só vai para a conta que gera PIX. Trocar e-mail, trocar senha e apagar a conta pedem a senha atual e usam `PasswordCheckRateThrottle` (o `LoginRateThrottle` é de visitante e não conta quem já está logado). Trocar a senha troca o token, derrubando os outros aparelhos. O CNPJ digitado vai em `Business.cnpj`, validado também no formato alfanumérico de 2026; `Business.document` continua sendo o marcador do `seed_demo`. Taxa e imposto padrão (`Business.default_fee_percent`/`default_tax_percent`) só preenchem o produto novo, e "aplicar aos produtos já cadastrados" é opcional. Conexões mostram o estado de cada integração sem expor chave. Exportar dados devolve um JSON (cobranças PIX só para a conta que gera PIX) e excluir a conta apaga o negócio inteiro.
 
 31. **O servidor não pode ficar preso esperando a IA**: o gunicorn padrão (1 processo síncrono) atendia uma requisição por vez, e os insights esperando a IA seguravam login, sair, os arquivos do site e o health check. `gunicorn.conf.py` sobe com threads (`gthread`), então quem espera rede libera o processo. `consultar_ia` guarda a resposta por 30 minutos, com chave no hash do prompt: os mesmos números não perguntam de novo, e número novo muda a chave. Só resposta boa é guardada. Os testes que simulam a IA limpam o cache no `setUp`. Os arquivos CSS e JS com `?v=` saem com `Cache-Control: immutable` (`frontend_asset` em `config/views.py`): o navegador não os baixa de novo a cada visita.
 
 32. **Senha em Argon2, não no PBKDF2 padrão** (`apps/accounts/hashers.py`, `PASSWORD_HASHERS` no settings): o PBKDF2 do Django 6 (1,2 milhão de iterações) protege gastando CPU e levava ~3 s por login no décimo de CPU do Render free, quase todo o tempo de entrar. O Argon2, recomendado em primeiro lugar pela OWASP, protege gastando memória; aqui com a configuração mínima dela (19 MiB, t=2, p=1), 35 ms contra 228 ms localmente. O padrão do Argon2 no Django usa 100 MiB por login, pesado para 512 MB com logins simultâneos. Senha antiga em PBKDF2 continua valendo e é regravada em Argon2 no primeiro login certo, que ainda leva os ~3 s uma vez.
+
+33. **Conta nova passa por cadastro guiado e tour** (`#onboarding` e `#tour` no `index.html`, bloco "Cadastro guiado" no `app.js`): o registro sempre grava `onboarding_completed=False`, mesmo com o nome do negócio no formulário, e o app abre o cadastro em 4 etapas — negócio (nome, segmento, cidade, WhatsApp), produtos (preço e custo, com a sobra calculada por `productMargin()` enquanto digita), números (meta do mês, taxa e imposto padrão, e a escolha entre importar o extrato ou começar do zero) e conclusão. Cada etapa grava ao avançar, pelas rotas que já existem (`/auth/business/`, `/products/`, `/finance/goal/`), então quem fecha a aba no meio volta com o que preencheu. Só o fim chama `PATCH /auth/onboarding/`. O tour destaca cada item do menu com um contorno e um cartão ao lado, sem trocar de tela (abrir Marketing ou a Visão geral dispararia chamadas à IA só para mostrar o menu); no celular abre o menu lateral. Quem escolheu importar o extrato cai na importação ao fim do tour. Ajuda tem "Ver o tour de novo".
+
+34. **Leituras guardadas por 60 s e telas pré-carregadas** (`cachedGet` e `prefetchViews` no `app.js`): no Render free cada ida ao servidor custa, e as telas buscavam tudo de novo a cada clique. `cachedGet` guarda a resposta de leituras das telas (vendas do mês, lucro por produto, produtos e campanhas do marketing, negócio, conexões) por 60 s; qualquer gravação pelo `apiRequest` (método diferente de GET) e qualquer `render()` com dados novos (que sobe o `dataVersion`) invalidam tudo, então a tela nunca mostra o que já mudou. Depois de abrir o app, com o navegador ocioso, `prefetchViews` busca o que as outras telas vão pedir, inclusive as imagens das campanhas e as recomendações do marketing. Sair limpa o cache e o perfil guardado: outra pessoa pode entrar em seguida no mesmo navegador. Rota que lista registros não pode ler `objeto.relacao.id` no serializer: busca a relação inteira por linha (a lista de vendas fazia 14 consultas; com `product_id` direto, faz 2).
 
 ---
 
@@ -283,7 +288,7 @@ Para domínio próprio: configurar `CUSTOM_DOMAIN=seudominio.com` nas variáveis
 
 - [backend/config/settings.py](backend/config/settings.py) — toda a configuração Django
 - [backend/apps/accounts/serializers.py](backend/apps/accounts/serializers.py) — registro cria User + UserProfile + Business
-- [backend/apps/accounts/permissions.py](backend/apps/accounts/permissions.py) — `IsAdminRole`
+- [backend/apps/accounts/permissions.py](backend/apps/accounts/permissions.py) — `CanManagePayments` (PIX)
 - [backend/apps/accounts/emails.py](backend/apps/accounts/emails.py) — e-mail de recuperação de senha
 - [backend/apps/accounts/email_backends.py](backend/apps/accounts/email_backends.py) — backend de e-mail via API do Resend
 - [backend/apps/accounts/tests.py](backend/apps/accounts/tests.py) — testes da recuperação de senha

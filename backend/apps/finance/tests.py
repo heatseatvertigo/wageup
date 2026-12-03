@@ -242,7 +242,7 @@ class ImportacaoEndpointTests(TestCase):
         self.assertEqual(resposta.status_code, 400)
         self.assertIn("Formato nao suportado", resposta.data["detail"])
 
-    def test_member_nao_importa_extrato(self):
+    def test_conta_comum_importa_o_proprio_extrato(self):
         User = get_user_model()
         member = User.objects.create_user(username="m@wageup.local", email="m@wageup.local", password="x")
         UserProfile.objects.create(user=member, role="member")
@@ -252,7 +252,8 @@ class ImportacaoEndpointTests(TestCase):
         cliente.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=member).key}")
         resposta = cliente.post("/api/transactions/import/preview/", {"file": self._arquivo()})
 
-        self.assertEqual(resposta.status_code, 403)
+        # O financeiro e de toda conta; a previa nao grava nada.
+        self.assertEqual(resposta.status_code, 200, resposta.content)
         self.assertEqual(Transaction.objects.count(), 0)
 
     def test_extrato_de_um_negocio_nao_colide_com_o_de_outro(self):
@@ -422,16 +423,17 @@ class InsightsTests(TestCase):
         estoque = next(i for i in insights if i["title"] == "Estoque")
         self.assertIn("1 produto", estoque["text"])
 
-    def test_member_nao_acessa(self):
+    def test_conta_comum_ve_os_proprios_insights(self):
         User = get_user_model()
         member = User.objects.create_user(
             username="mei@wageup.local", email="mei@wageup.local", password="x"
         )
         UserProfile.objects.create(user=member, role="member")
+        Business.objects.create(owner=member, name="Marmitas")
         cliente = APIClient()
         cliente.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=member).key}")
 
-        self.assertEqual(cliente.get("/api/finance/insights/").status_code, 403)
+        self.assertEqual(cliente.get("/api/finance/insights/").status_code, 200)
 
     def test_sem_login_nao_acessa(self):
         self.assertEqual(APIClient().get("/api/finance/insights/").status_code, 401)
@@ -542,14 +544,15 @@ class MetaTests(TestCase):
 
         self.assertIsNone(self.client.get("/api/finance/goal/").data["target"])
 
-    def test_member_nao_acessa(self):
+    def test_conta_comum_define_a_propria_meta(self):
         User = get_user_model()
         member = User.objects.create_user(username="mei@wageup.local", email="mei@wageup.local", password="x")
         UserProfile.objects.create(user=member, role="member")
+        Business.objects.create(owner=member, name="Marmitas")
         cliente = APIClient()
         cliente.credentials(HTTP_AUTHORIZATION=f"Token {Token.objects.create(user=member).key}")
 
-        self.assertEqual(cliente.get("/api/finance/goal/").status_code, 403)
+        self.assertEqual(cliente.get("/api/finance/goal/").status_code, 200)
 
     def test_insight_e_assistente_falam_quanto_falta(self):
         from .assistant import build_context, format_context

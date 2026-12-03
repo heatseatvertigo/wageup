@@ -358,23 +358,470 @@ document.querySelector("#resetForm").addEventListener("submit", async (event) =>
   }
 });
 
-document.querySelector("#onboardingForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const form = new FormData(event.currentTarget);
-  const businessName = form.get("business_name").trim();
-  if (!businessName) return;
+// ─── Cadastro guiado ─────────────────────────────────────────────────────────
+// Toda conta nova passa por aqui: negócio, produtos, números e, no fim, o
+// tour. Cada etapa grava no servidor ao avançar, então quem fecha a aba no
+// meio volta para o cadastro com o que já preencheu.
 
-  try {
-    currentUser = await apiRequest("/auth/onboarding/", {
-      method: "PATCH",
-      body: JSON.stringify({ business_name: businessName })
-    });
-  } catch {
-    // If onboarding fails, proceed anyway.
+const OB_TOTAL = 4;
+const obState = { step: 1, products: [], start: "fresh" };
+
+function obShowStep(step) {
+  obState.step = step;
+  onboardingShell.dataset.step = String(step);
+  onboardingShell.querySelectorAll("[data-ob-step]").forEach((painel) => {
+    painel.classList.toggle("is-active", Number(painel.dataset.obStep) === step);
+  });
+  onboardingShell.querySelectorAll("[data-ob-dot]").forEach((item) => {
+    const n = Number(item.dataset.obDot);
+    item.classList.toggle("is-done", n < step);
+    item.classList.toggle("is-current", n === step);
+    if (n === step) item.setAttribute("aria-current", "step");
+    else item.removeAttribute("aria-current");
+  });
+  document.querySelector("#obProgressBar").style.transform = `scaleX(${step / OB_TOTAL})`;
+  document.querySelector("#obCount").textContent = `Etapa ${step} de ${OB_TOTAL}`;
+  onboardingShell.querySelectorAll("[data-ob-error]").forEach((erro) => { erro.hidden = true; });
+  // Foco no título da etapa: quem usa leitor de tela ouve onde está.
+  const titulo = onboardingShell.querySelector(`[data-ob-step="${step}"] .ob-head__title`);
+  titulo?.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
+
+function obError(step, mensagem) {
+  const erro = onboardingShell.querySelector(`[data-ob-step="${step}"] [data-ob-error]`);
+  if (!erro) return;
+  erro.textContent = mensagem;
+  erro.hidden = !mensagem;
+}
+
+function obBusy(botao, ocupado, rotulo) {
+  if (!botao) return;
+  if (ocupado) {
+    botao.dataset.label = botao.innerHTML;
+    botao.innerHTML = rotulo;
+    botao.disabled = true;
+  } else {
+    if (botao.dataset.label) botao.innerHTML = botao.dataset.label;
+    botao.disabled = false;
   }
+}
 
-  onboardingShell.classList.add("is-hidden");
-  await openApp();
+async function showOnboarding() {
+  siteShell.classList.add("is-hidden");
+  authShell.classList.add("is-hidden");
+  appShell.classList.add("is-hidden");
+  onboardingShell.classList.remove("is-hidden");
+
+  // O nome veio do cadastro; o resto, de uma visita anterior que parou no meio.
+  const form = document.querySelector("#obStepBusiness");
+  form.elements.name.value = currentUser?.business_name || "";
+  obShowStep(1);
+  obRenderPreview();
+  try {
+    const [negocio, produtos] = await Promise.all([
+      apiRequest("/auth/business/"),
+      apiRequest("/products/")
+    ]);
+    form.elements.name.value = negocio.name || form.elements.name.value;
+    form.elements.segment.value = negocio.segment || "";
+    form.elements.city.value = negocio.city || "";
+    form.elements.phone.value = negocio.phone || "";
+    const numeros = document.querySelector("#obStepNumbers");
+    if (Number(negocio.default_fee_percent)) numeros.elements.fee.value = Number(negocio.default_fee_percent);
+    if (Number(negocio.default_tax_percent)) numeros.elements.tax.value = Number(negocio.default_tax_percent);
+    obState.products = Array.isArray(produtos) ? produtos : (produtos.results || []);
+    obRenderProducts();
+    obRenderPreview();
+  } catch {
+    // Sem os dados de antes, o cadastro começa vazio: nada se perde.
+  }
+}
+
+function obRenderPreview() {
+  const form = document.querySelector("#obStepBusiness");
+  document.querySelector("#obPreviewName").textContent = form.elements.name.value.trim() || "Seu negócio";
+  document.querySelector("#obPreviewSegment").textContent = form.elements.segment.value || "—";
+  const lista = document.querySelector("#obPreviewList");
+  if (!obState.products.length) {
+    lista.innerHTML = `<p class="ob-preview__empty">Os produtos aparecem aqui com a margem de cada um.</p>`;
+    return;
+  }
+  lista.innerHTML = obState.products.slice(-4).map((produto) => {
+    const margem = Number(produto.margin_value);
+    const negativa = margem < 0;
+    return `<div class="ob-preview__row">
+      <span class="ob-preview__icon material-symbols-rounded" aria-hidden="true">inventory_2</span>
+      <span>${escapeHtml(produto.name)}<small>${formatMoney(Number(produto.price))}</small></span>
+      <span class="ob-preview__tag${negativa ? " ob-preview__tag--neg" : ""}">${negativa ? "Prejuízo" : "Sobra"} <b class="value-currency">${formatMoney(margem)}</b></span>
+    </div>`;
+  }).join("");
+}
+
+["input", "change"].forEach((tipo) => {
+  document.querySelector("#obStepBusiness").addEventListener(tipo, obRenderPreview);
+});
+
+document.querySelector("#obStepBusiness").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const nome = form.elements.name.value.trim();
+  if (!nome) { obError(1, "Informe o nome do negócio."); form.elements.name.focus(); return; }
+  if (!form.elements.segment.value) { obError(1, "Escolha o que você vende."); form.elements.segment.focus(); return; }
+  const botao = form.querySelector("[type=submit]");
+  obBusy(botao, true, "Salvando...");
+  try {
+    await apiRequest("/auth/business/", {
+      method: "PATCH",
+      body: JSON.stringify({
+        name: nome,
+        segment: form.elements.segment.value,
+        city: form.elements.city.value.trim(),
+        phone: form.elements.phone.value.trim()
+      })
+    });
+    if (currentUser) currentUser.business_name = nome;
+    obShowStep(2);
+    document.querySelector("#obProductName").focus();
+  } catch (erro) {
+    obError(1, erro.message);
+  } finally {
+    obBusy(botao, false);
+  }
+});
+
+// Produtos: a conta da margem é a mesma da tela de Produtos (productMargin).
+document.querySelectorAll(".ob-money").forEach((input) => {
+  input.addEventListener("input", () => {
+    input.value = centsFromMasked(input.value) ? maskMoney(input.value) : "";
+    if (input.id !== "obGoal") obUpdateMargin();
+  });
+});
+
+function obUpdateMargin() {
+  const preco = reaisFromField("#obProductPrice");
+  const custo = reaisFromField("#obProductCost");
+  const numeros = document.querySelector("#obStepNumbers");
+  const conta = productMargin({
+    price: preco,
+    cost: custo,
+    otherCosts: 0,
+    feePercent: Number(numeros.elements.fee.value) || 0,
+    taxPercent: Number(numeros.elements.tax.value) || 0
+  });
+  const caixa = document.querySelector("#obMargin");
+  caixa.classList.toggle("ob-margin--negative", preco > 0 && conta.margem < 0);
+  document.querySelector("#obMarginValue").textContent = formatMoney(preco ? conta.margem : 0);
+  document.querySelector("#obMarginHint").textContent = !preco
+    ? "Preencha preço e custo"
+    : conta.margem < 0
+      ? `Prejuízo de ${Math.abs(conta.margemPercent).toFixed(0)}% do preço`
+      : `${conta.margemPercent.toFixed(0)}% do preço fica com você`;
+}
+
+function obRenderProducts() {
+  const lista = document.querySelector("#obProducts");
+  lista.innerHTML = obState.products.map((produto) => {
+    const margem = Number(produto.margin_value);
+    return `<li class="ob-products__item">
+      <span class="material-symbols-rounded" aria-hidden="true">check_circle</span>
+      <span class="ob-products__name">${escapeHtml(produto.name)}</span>
+      <span class="ob-products__value"><span class="value-currency">${formatMoney(Number(produto.price))}</span>
+        <small class="${margem < 0 ? "is-negative" : "is-positive"}">${margem < 0 ? "prejuízo" : "sobra"} <span class="value-currency">${formatMoney(margem)}</span></small></span>
+    </li>`;
+  }).join("");
+}
+
+async function obAddProduct() {
+  const nome = document.querySelector("#obProductName").value.trim();
+  const preco = reaisFromField("#obProductPrice");
+  const custo = reaisFromField("#obProductCost");
+  if (!nome) { obError(2, "Informe o nome do produto."); document.querySelector("#obProductName").focus(); return false; }
+  if (!preco) { obError(2, "Informe o preço de venda."); document.querySelector("#obProductPrice").focus(); return false; }
+  const numeros = document.querySelector("#obStepNumbers");
+  const botao = document.querySelector("#obAddProduct");
+  obBusy(botao, true, "Salvando...");
+  try {
+    const produto = await apiRequest("/products/", {
+      method: "POST",
+      body: JSON.stringify({
+        name: nome,
+        price: preco,
+        cost: custo,
+        stock: Number(document.querySelector("#obProductStock").value) || 0,
+        unit: "un",
+        fee_percent: Number(numeros.elements.fee.value) || Number(currentUser?.default_fee_percent) || 0,
+        tax_percent: Number(numeros.elements.tax.value) || Number(currentUser?.default_tax_percent) || 0,
+        is_active: true
+      })
+    });
+    obState.products.push(produto);
+    obError(2, "");
+    ["#obProductName", "#obProductPrice", "#obProductCost", "#obProductStock"].forEach((id) => {
+      document.querySelector(id).value = "";
+    });
+    obUpdateMargin();
+    obRenderProducts();
+    obRenderPreview();
+    document.querySelector("#obProductName").focus();
+    return true;
+  } catch (erro) {
+    obError(2, erro.message);
+    return false;
+  } finally {
+    obBusy(botao, false);
+  }
+}
+
+document.querySelector("#obAddProduct").addEventListener("click", obAddProduct);
+// Enter num campo do produto adiciona o produto, não pula a etapa.
+document.querySelectorAll("#obStepProducts input").forEach((input) => {
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") { event.preventDefault(); obAddProduct(); }
+  });
+});
+
+document.querySelector("#obStepProducts").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  // Produto digitado e não adicionado: adiciona antes de seguir.
+  if (document.querySelector("#obProductName").value.trim()) {
+    if (!(await obAddProduct())) return;
+  }
+  if (!obState.products.length) {
+    obError(2, "Adicione pelo menos um produto, ou toque em \"Cadastrar depois\".");
+    return;
+  }
+  obShowStep(3);
+});
+
+document.querySelector("[data-ob-skip]").addEventListener("click", () => obShowStep(3));
+document.querySelectorAll("[data-ob-back]").forEach((botao) => {
+  botao.addEventListener("click", () => obShowStep(Math.max(1, obState.step - 1)));
+});
+
+document.querySelector("#obStepNumbers").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const taxa = Number(form.elements.fee.value) || 0;
+  const imposto = Number(form.elements.tax.value) || 0;
+  const meta = centsFromMasked(form.elements.goal.value);
+  obState.start = form.elements.start.value || "fresh";
+  const botao = form.querySelector("[type=submit]");
+  obBusy(botao, true, "Salvando...");
+  try {
+    // Um depois do outro: duas gravações juntas travam o SQLite local.
+    await apiRequest("/auth/business/", {
+      method: "PATCH",
+      // Os produtos da etapa anterior recebem a taxa e o imposto informados.
+      body: JSON.stringify({ default_fee_percent: taxa, default_tax_percent: imposto, apply_to_products: Boolean(taxa || imposto) })
+    });
+    if (meta) {
+      const hoje = new Date();
+      const mes = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}`;
+      await apiRequest("/finance/goal/", {
+        method: "PUT",
+        body: JSON.stringify({ month: mes, target_amount: (meta / 100).toFixed(2) })
+      });
+    }
+    if (currentUser) {
+      currentUser.default_fee_percent = String(taxa);
+      currentUser.default_tax_percent = String(imposto);
+    }
+    obRenderSummary({ taxa, imposto, meta });
+    obShowStep(4);
+  } catch (erro) {
+    obError(3, erro.message);
+  } finally {
+    obBusy(botao, false);
+  }
+});
+
+function obRenderSummary({ taxa, imposto, meta }) {
+  const pct = (valor) => `${valor.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+  const nome = document.querySelector("#obStepBusiness").elements.name.value.trim();
+  document.querySelector("#obDoneName").textContent = (currentUser?.name || nome).split(" ")[0];
+  const n = obState.products.length;
+  const itens = [
+    ["storefront", nome, document.querySelector("#obStepBusiness").elements.segment.value],
+    ["inventory_2", n ? `${n} ${n === 1 ? "produto cadastrado" : "produtos cadastrados"}` : "Nenhum produto ainda", n ? "Com a margem real de cada um" : "Cadastre em Produtos quando quiser"],
+    ["flag", meta ? `Meta de ${formatMoney(meta / 100)} no mês` : "Sem meta por enquanto", meta ? "Acompanhe na Visão geral" : "Defina na Visão geral"],
+    ["percent", taxa || imposto ? `Taxa de ${pct(taxa)} e imposto de ${pct(imposto)}` : "Sem taxa nem imposto padrão", "Entram na conta da margem"],
+    ["upload_file", obState.start === "import" ? "Importar o extrato" : "Começar do zero", obState.start === "import" ? "Abre logo depois do tour" : "Registre vendas e despesas a partir de hoje"]
+  ];
+  document.querySelector("#obSummary").innerHTML = itens.map(([icone, titulo, detalhe]) => `
+    <li><span class="material-symbols-rounded" aria-hidden="true">${icone}</span>
+      <span><strong>${escapeHtml(titulo)}</strong><small>${escapeHtml(detalhe || "")}</small></span></li>`).join("");
+  document.querySelector("#obPixNote").textContent = canManagePayments()
+    ? "Esta conta gera cobranças PIX com QR Code pela Abacate Pay, e o pagamento entra sozinho no financeiro."
+    : "Nesta versão, a cobrança por PIX usa uma conta única da Abacate Pay e fica liberada só na conta de demonstração. Você registra vendas pagas no PIX normalmente.";
+}
+
+document.querySelectorAll("[data-ob-finish]").forEach((botao) => {
+  botao.addEventListener("click", async () => {
+    const comTour = botao.dataset.obFinish === "tour";
+    const nome = document.querySelector("#obStepBusiness").elements.name.value.trim();
+    obBusy(botao, true, "Abrindo...");
+    try {
+      currentUser = await apiRequest("/auth/onboarding/", {
+        method: "PATCH",
+        body: JSON.stringify({ business_name: nome || currentUser?.business_name || "Meu negócio" })
+      });
+    } catch (erro) {
+      obError(4, erro.message);
+      obBusy(botao, false);
+      return;
+    }
+    obBusy(botao, false);
+    await openApp();
+    const depois = obState.start === "import" ? openImportAfterTour : null;
+    if (comTour) startTour({ onEnd: depois });
+    else depois?.();
+  });
+});
+
+document.querySelector("[data-ob-logout]").addEventListener("click", () => logout());
+
+function openImportAfterTour() {
+  setView("finance");
+  openImportModal();
+}
+
+// ─── Tour ────────────────────────────────────────────────────────────────────
+// Destaca cada parte do menu com um cartão ao lado. Não troca de tela: abrir
+// Marketing ou a Visão geral dispararia chamadas à IA só para mostrar o menu.
+
+function tourSteps() {
+  const pix = canManagePayments();
+  return [
+    { alvo: '.side-nav [data-view="overview"]', titulo: "Visão geral", texto: "O resumo do mês: quanto entrou, quanto saiu, o lucro e quanto falta para a meta. Os insights da IA apontam o que fazer em seguida." },
+    { alvo: "[data-nav-group] .nav-group__toggle", titulo: "Financeiro", texto: pix
+      ? "Movimentações, importação do extrato do banco, cobranças PIX com QR Code e o assistente de IA que responde sobre o seu dinheiro."
+      : "Movimentações, importação do extrato do banco e o assistente de IA que responde sobre o seu dinheiro. O PIX fica desligado nesta conta." },
+    { alvo: '.side-nav [data-view="sales"]', titulo: "Vendas", texto: "Registre cada venda: o estoque baixa, a entrada cai no financeiro e o lucro real da venda fica gravado." },
+    { alvo: '.side-nav [data-view="products"]', titulo: "Produtos", texto: "O catálogo com a margem de verdade: custo, embalagem, taxa da maquininha e imposto entram na conta." },
+    { alvo: '.side-nav [data-view="app-marketing"]', titulo: "Marketing", texto: "A IA cruza vendas, margem e estoque e diz o que divulgar. Cada ação sai com legenda e imagem prontas." },
+    { alvo: "#accountButton", titulo: "Sua conta", texto: "Perfil do negócio, configurações, exportar os seus dados e sair. O tour fica em Ajuda, se quiser ver de novo." },
+    { alvo: "#a11yTrigger", titulo: "Acessibilidade", texto: "Texto maior, alto contraste, Libras e leitura em voz alta, em qualquer tela." }
+  ];
+}
+
+const tour = { passo: 0, passos: [], onEnd: null, voltarFoco: null };
+const tourEl = document.querySelector("#tour");
+const tourCard = document.querySelector("#tourCard");
+const tourRing = document.querySelector("#tourRing");
+const tourMobile = window.matchMedia("(max-width: 768px)");
+
+function startTour({ onEnd = null } = {}) {
+  tour.passos = tourSteps();
+  tour.passo = 0;
+  tour.onEnd = onEnd;
+  tour.voltarFoco = document.activeElement;
+  setView(canAccessFinance() ? "overview" : "products");
+  // No celular o menu fica escondido: abre para o tour mostrar os itens.
+  if (tourMobile.matches) sidebar.classList.add("open");
+  tourEl.hidden = false;
+  document.addEventListener("keydown", tourKeys);
+  window.addEventListener("resize", tourPlace);
+  requestAnimationFrame(() => {
+    tourEl.classList.add("is-open");
+    tourRender();
+  });
+}
+
+function endTour() {
+  tourEl.classList.remove("is-open");
+  tourEl.hidden = true;
+  document.removeEventListener("keydown", tourKeys);
+  window.removeEventListener("resize", tourPlace);
+  if (tourMobile.matches) sidebar.classList.remove("open");
+  const depois = tour.onEnd;
+  tour.onEnd = null;
+  if (depois) depois();
+  else tour.voltarFoco?.focus?.();
+}
+
+function tourRender() {
+  const passo = tour.passos[tour.passo];
+  const ultimo = tour.passo === tour.passos.length - 1;
+  document.querySelector("#tourCount").textContent = `${tour.passo + 1} de ${tour.passos.length}`;
+  document.querySelector("#tourTitle").textContent = passo.titulo;
+  document.querySelector("#tourText").textContent = passo.texto;
+  tourEl.querySelector("[data-tour-prev]").hidden = tour.passo === 0;
+  const proximo = tourEl.querySelector("[data-tour-next]");
+  proximo.textContent = ultimo ? (tour.onEnd ? "Importar extrato" : "Começar") : "Próximo";
+  tourPlace();
+  proximo.focus({ preventScroll: true });
+}
+
+function tourPlace() {
+  const passo = tour.passos[tour.passo];
+  const alvo = passo && document.querySelector(passo.alvo);
+  if (!alvo || !alvo.getClientRects().length) {
+    tourRing.hidden = true;
+    tourCard.style.transform = `translate(${Math.max(16, (innerWidth - tourCard.offsetWidth) / 2)}px, ${Math.max(16, (innerHeight - tourCard.offsetHeight) / 2)}px)`;
+    return;
+  }
+  alvo.scrollIntoView({ block: "nearest" });
+  const r = alvo.getBoundingClientRect();
+  const folga = 6;
+  tourRing.hidden = false;
+  tourRing.style.width = `${r.width + folga * 2}px`;
+  tourRing.style.height = `${r.height + folga * 2}px`;
+  tourRing.style.transform = `translate(${r.left - folga}px, ${r.top - folga}px)`;
+
+  const margem = 16;
+  const w = tourCard.offsetWidth;
+  const h = tourCard.offsetHeight;
+  let x;
+  let y;
+  if (r.right + margem + w + margem <= innerWidth) {
+    // Ao lado do item, centralizado na altura dele.
+    x = r.right + margem;
+    y = r.top + r.height / 2 - h / 2;
+  } else if (r.left - margem - w >= margem) {
+    x = r.left - margem - w;
+    y = r.top + r.height / 2 - h / 2;
+  } else {
+    // Sem espaço ao lado (celular): embaixo do item, ou em cima.
+    x = (innerWidth - w) / 2;
+    y = r.bottom + margem + h <= innerHeight ? r.bottom + margem : r.top - margem - h;
+  }
+  x = Math.min(Math.max(margem, x), innerWidth - w - margem);
+  y = Math.min(Math.max(margem, y), innerHeight - h - margem);
+  tourCard.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+}
+
+function tourKeys(event) {
+  if (event.key === "Escape") { event.preventDefault(); endTour(); }
+  else if (event.key === "ArrowRight") { event.preventDefault(); tourNext(); }
+  else if (event.key === "ArrowLeft" && tour.passo > 0) { event.preventDefault(); tour.passo -= 1; tourRender(); }
+  else if (event.key === "Tab") {
+    // O foco fica no cartão enquanto o tour está aberto.
+    const focaveis = [...tourCard.querySelectorAll("button:not([hidden])")];
+    const i = focaveis.indexOf(document.activeElement);
+    event.preventDefault();
+    const proximo = event.shiftKey ? (i <= 0 ? focaveis.length - 1 : i - 1) : (i + 1) % focaveis.length;
+    focaveis[proximo]?.focus();
+  }
+}
+
+function tourNext() {
+  if (tour.passo >= tour.passos.length - 1) { endTour(); return; }
+  tour.passo += 1;
+  tourRender();
+}
+
+tourEl.querySelector("[data-tour-next]").addEventListener("click", tourNext);
+tourEl.querySelector("[data-tour-prev]").addEventListener("click", () => {
+  tour.passo = Math.max(0, tour.passo - 1);
+  tourRender();
+});
+tourEl.querySelector("[data-tour-close]").addEventListener("click", () => {
+  // Pular o tour não cancela a importação escolhida no cadastro.
+  endTour();
+});
+document.querySelectorAll("[data-tour-start]").forEach((botao) => {
+  botao.addEventListener("click", () => startTour());
 });
 
 // ─── Movimentações: criar, editar e filtrar ─────────────────────────────────
@@ -1031,19 +1478,30 @@ async function openApp() {
   await initializeApp();
   setView(canAccessFinance() ? "overview" : "products");
   window.scrollTo({ top: 0, behavior: "instant" });
+  prefetchViews();
 }
 
-function showOnboarding() {
-  siteShell.classList.add("is-hidden");
-  authShell.classList.add("is-hidden");
-  appShell.classList.add("is-hidden");
-  onboardingShell.classList.remove("is-hidden");
-
-  const input = document.querySelector("#ob-business");
-  if (currentUser?.business_name) {
-    input.value = currentUser.business_name;
-  }
-  window.scrollTo({ top: 0, behavior: "instant" });
+// Com o navegador ocioso, busca o que as outras telas vão pedir: o primeiro
+// clique em Vendas, Marketing ou Configurações já encontra tudo na memória.
+function prefetchViews() {
+  const quandoOcioso = window.requestIdleCallback || ((fn) => window.setTimeout(fn, 600));
+  quandoOcioso(() => {
+    if (!currentUser || !authToken) return;
+    const leituras = [
+      cachedGet(`/sales/?month=${monthParam(salesMonth)}`),
+      cachedGet("/marketing/products/"),
+      cachedGet("/auth/business/"),
+      cachedGet("/marketing/campaigns/").then((data) => {
+        const campanhas = (Array.isArray(data) ? data : data.results || []).filter((c) => c.generated_text && c.has_image).slice(0, 6);
+        campanhas.forEach((c) => campaignImageUrl(c.id));
+      }),
+      fetchProfile().catch(() => null)
+    ];
+    Promise.allSettled(leituras).then(() => {
+      // Recomendações do marketing passam pela IA: uma vez por mudança nos dados.
+      if (currentUser) loadMarketingRecommendations();
+    });
+  }, { timeout: 2500 });
 }
 
 function setAuthTab(tabName) {
@@ -1104,6 +1562,9 @@ async function logout() {
   authToken = null;
   currentUser = null;
   localStorage.removeItem(authTokenKey);
+  // Outra pessoa pode entrar em seguida neste navegador.
+  forgetCachedReads();
+  forgetProfile();
   appShell.classList.add("is-hidden");
   onboardingShell.classList.add("is-hidden");
   siteShell.classList.remove("is-hidden");
@@ -1166,17 +1627,27 @@ function applyUserPermissions() {
   const name = currentUser?.name || currentUser?.email || "Conta";
   document.querySelector("#accountInitial").textContent = name.charAt(0).toUpperCase();
   document.querySelector("#accountName").textContent = name;
-  document.querySelector("#accountRole").textContent = canAccessFinance() ? "Admin" : "Membro";
-  accountButton?.setAttribute("aria-label", `${name}, ${canAccessFinance() ? "Admin" : "Membro"}. Abrir conta`);
+  const papel = canManagePayments() ? "PIX ativo" : "MEI";
+  document.querySelector("#accountRole").textContent = papel;
+  accountButton?.setAttribute("aria-label", `${name}, ${papel}. Abrir conta`);
   document.querySelector("#appBusiness").textContent = currentUser?.business_name || "WageUp";
 
   document.querySelectorAll("[data-admin-only]").forEach((item) => {
     item.classList.toggle("is-hidden", !canAccessFinance());
   });
+  // PIX: quem não gera cobrança vê o motivo, não uma tela vazia.
+  const pix = canManagePayments();
+  document.querySelector("#pixLocked").hidden = pix;
+  document.querySelectorAll("[data-pix-only]").forEach((item) => { item.hidden = !pix; });
 }
 
 function canAccessFinance() {
   return Boolean(currentUser?.can_access_finance || currentUser?.is_admin);
+}
+
+// O PIX passa por uma conta única da Abacate Pay: só a conta liberada gera.
+function canManagePayments() {
+  return Boolean(currentUser?.can_manage_payments);
 }
 
 function setView(viewName) {
@@ -1215,7 +1686,7 @@ function setView(viewName) {
     loadProfitTable();
     loadInsights();
   }
-  if (viewName === "payments") loadPayments();
+  if (viewName === "payments" && canManagePayments()) loadPayments();
   if (viewName === "sales") loadSales();
   if (viewName === "profile") loadProfile();
   if (viewName === "settings") loadSettings();
@@ -3482,7 +3953,7 @@ async function loadMarketingActions() {
 
 async function loadMarketingProducts() {
   try {
-    marketingProducts = await apiRequest("/marketing/products/");
+    marketingProducts = await cachedGet("/marketing/products/");
   } catch {
     marketingProducts = [];
   }
@@ -3571,7 +4042,7 @@ async function loadMarketingGallery() {
   if (!container) return;
   let campanhas = [];
   try {
-    const data = await apiRequest("/marketing/campaigns/");
+    const data = await cachedGet("/marketing/campaigns/");
     campanhas = (Array.isArray(data) ? data : data.results || []).filter((c) => c.generated_text).slice(0, 6);
   } catch {
     // A galeria vazia não impede as ações.
@@ -3873,6 +4344,28 @@ async function deleteTransaction(id) {
   }
 }
 
+// Leituras das telas guardadas por até 60 s. Voltar a uma tela não espera a
+// rede de novo. Qualquer gravação (POST, PATCH, PUT, DELETE) e qualquer
+// render() com dados novos invalidam tudo, então a tela nunca mostra o que
+// já mudou.
+const GET_CACHE_MS = 60_000;
+const getCache = new Map();
+
+function cachedGet(path) {
+  const guardado = getCache.get(path);
+  if (guardado && guardado.version === dataVersion && Date.now() - guardado.at < GET_CACHE_MS) {
+    return guardado.promise;
+  }
+  const promise = apiRequest(path);
+  getCache.set(path, { promise, at: Date.now(), version: dataVersion });
+  promise.catch(() => getCache.delete(path));
+  return promise;
+}
+
+function forgetCachedReads() {
+  getCache.clear();
+}
+
 async function apiRequest(path, options = {}) {
   const { skipAuth, ...fetchOptions } = options;
   const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
@@ -3893,6 +4386,9 @@ async function apiRequest(path, options = {}) {
     }
     throw new Error(detail);
   }
+
+  const metodo = (fetchOptions.method || "GET").toUpperCase();
+  if (metodo !== "GET") forgetCachedReads();
 
   if (response.status === 204) return null;
   return response.json();
@@ -3917,7 +4413,7 @@ async function loadSales() {
   const label = document.querySelector("#salesMonthLabel");
   if (label) label.textContent = `${CAL_MONTHS[salesMonth.getMonth()]} de ${salesMonth.getFullYear()}`;
   try {
-    currentSales = await apiRequest(`/sales/?month=${monthParam(salesMonth)}`);
+    currentSales = await cachedGet(`/sales/?month=${monthParam(salesMonth)}`);
   } catch {
     currentSales = [];
   }
@@ -4228,7 +4724,7 @@ async function loadProfitTable() {
 
   let resumo;
   try {
-    resumo = await apiRequest(`/sales/summary/?month=${monthParam(calendarCursor)}`);
+    resumo = await cachedGet(`/sales/summary/?month=${monthParam(calendarCursor)}`);
   } catch {
     container.innerHTML = `<p class="empty-state">Não foi possível carregar as vendas agora.</p>`;
     return;
@@ -4514,13 +5010,14 @@ function renderProfile(data) {
          </div>`
       : `<div class="pf-month__goal"><span class="pf-month__label">Meta de faturamento</span><small>Nenhuma meta para este mês.</small><button class="ghost-button" type="button" data-goto-view="overview">Definir meta</button></div>`;
     const pix = data.pix_pending;
-    mes.innerHTML = `${metaHtml}
-      <div class="pf-month__pix">
+    mes.innerHTML = metaHtml + (pix
+      ? `<div class="pf-month__pix">
         <span class="material-symbols-rounded" aria-hidden="true">qr_code_2</span>
         <span><strong>${pix.count} ${pix.count === 1 ? "cobrança PIX pendente" : "cobranças PIX pendentes"}</strong>
         <small><span class="value-currency">${formatMoney(Number(pix.amount))}</span> a receber</small></span>
         <button class="ghost-button" type="button" data-goto-view="payments">Ver</button>
-      </div>`;
+      </div>`
+      : "");
   }
 }
 
@@ -4618,7 +5115,7 @@ async function loadSettings() {
   document.querySelectorAll("#settings .settings-form__status").forEach((el) => { el.textContent = ""; });
   fillSettingsForms(null);
   try {
-    fillSettingsForms(await apiRequest("/auth/business/"));
+    fillSettingsForms(await cachedGet("/auth/business/"));
   } catch (error) {
     formStatus(document.querySelector("#businessForm"), error.message, "error");
   }
@@ -4726,7 +5223,7 @@ async function loadConnections() {
   if (!lista) return;
   lista.innerHTML = '<li class="connections__empty">Conferindo o que está ligado...</li>';
   try {
-    const { items } = await apiRequest("/auth/connections/");
+    const { items } = await cachedGet("/auth/connections/");
     lista.innerHTML = items.map((item) => {
       const st = CONNECTION_STATUS[item.status] || CONNECTION_STATUS.off;
       return `

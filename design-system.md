@@ -560,6 +560,17 @@ rótulo.
   com rótulos visíveis; o indicador das abas desliza (`#auth[data-tab]`, definido em `setAuthTab`)
 - Movimento do `site.js`: entrada até 400ms, rolagem ligada (scrub) e mouse; nada em loop
 
+### Cadastro guiado e tour
+- Cadastro guiado (`.onboarding-shell`) segue o login: formulário à esquerda, alinhado com o logo;
+  painel floresta à direita (só no desktop) com as 4 etapas (`.ob-steps`) e um cartão de prévia
+  com os produtos e a sobra de cada um. Barra de progresso fina (`.ob-progress`, anima `scaleX`)
+- A sobra por venda aparece enquanto se digita (`.ob-margin`), verde quando sobra e vermelha
+  com o texto "Prejuízo" quando não; a cor nunca é o único sinal
+- Tour (`.tour`): um anel com contorno `--color-brand-mid` em volta do item do menu, e o resto
+  da tela escurecido pelo próprio contorno do anel (`outline` largo com `color-mix` do
+  `--color-text-primary`). Cartão branco ao lado do item, ou embaixo no celular. Só `transform`
+  e `opacity` animam
+
 ### Dashboard (app)
 - Background geral: `--color-bg`; sidebar no floresta do site (ver 7.10)
 - Cada tela (`.view`) é uma coluna de `.summary-grid` e `.work-panel`, com `gap: --space-8`

@@ -43,7 +43,10 @@ class RegisterSerializer(serializers.Serializer):
             user=user,
             role=role,
             business_name=biz_name,
-            onboarding_completed=bool(validated_data.get("business_name", "").strip()),
+            # Toda conta nova passa pelo cadastro guiado (negocio, produtos,
+            # dados) antes de entrar, mesmo que o nome do negocio ja tenha
+            # vindo no formulario.
+            onboarding_completed=False,
         )
         Business.objects.create(owner=user, name=biz_name)
         return user

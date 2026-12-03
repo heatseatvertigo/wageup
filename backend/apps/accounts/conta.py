@@ -294,7 +294,7 @@ def perfil_view(request):
             "name": user.first_name or user.email,
             "email": user.email,
             "role": profile.role,
-            "role_label": "Admin" if profile.can_access_finance else "Membro",
+            "role_label": "PIX ativo" if profile.can_manage_payments else "MEI",
             "member_since": timezone.localtime(user.date_joined).date().isoformat(),
         },
         "business": NegocioSerializer(negocio).data,
@@ -312,8 +312,8 @@ def perfil_view(request):
         "goal": None,
         "pix_pending": None,
     }
-    if profile.can_access_finance:
-        dados["goal"] = progresso_da_meta(negocio, hoje.year, hoje.month)
+    dados["goal"] = progresso_da_meta(negocio, hoje.year, hoje.month)
+    if profile.can_manage_payments:
         pendentes = Payment.objects.filter(business=negocio, status=Payment.Status.PENDING)
         dados["pix_pending"] = {
             "count": pendentes.count(),
@@ -383,13 +383,14 @@ def negocio_view(request):
 def conexoes_view(request):
     """O que esta ligado a plataforma, sem expor chave nenhuma.
 
-    PIX e extrato sao do financeiro e so aparecem para o admin.
+    O PIX so e liberado para a conta de demonstracao; as outras veem o
+    motivo em vez de um item sumido.
     """
     negocio = negocio_de(request.user)
-    admin = request.user.profile.can_access_finance
+    pix_liberado = request.user.profile.can_manage_payments
     itens = []
 
-    if admin:
+    if pix_liberado:
         itens.append({
             "key": "pix",
             "name": "PIX",
@@ -401,19 +402,30 @@ def conexoes_view(request):
                 else "Sem chave da Abacate Pay: a plataforma não gera cobranças."
             ),
         })
-        ultimo = StatementImport.objects.filter(business=negocio).first()
+    else:
         itens.append({
-            "key": "statement",
-            "name": "Extrato bancário",
-            "provider": "Arquivo OFX do seu banco",
-            "status": "active" if ultimo else "available",
+            "key": "pix",
+            "name": "PIX",
+            "provider": "Abacate Pay",
+            "status": "off",
             "detail": (
-                f"Última importação em {timezone.localtime(ultimo.created_at):%d/%m/%Y}, "
-                f"com {ultimo.imported_count} lançamentos."
-                if ultimo
-                else "Nenhum extrato importado ainda. Importe em Movimentações."
+                "Nesta versão o PIX usa uma conta única da Abacate Pay e fica liberado só na "
+                "conta de demonstração. Registre a venda no PIX normalmente em Vendas."
             ),
         })
+    ultimo = StatementImport.objects.filter(business=negocio).first()
+    itens.append({
+        "key": "statement",
+        "name": "Extrato bancário",
+        "provider": "Arquivo OFX do seu banco",
+        "status": "active" if ultimo else "available",
+        "detail": (
+            f"Última importação em {timezone.localtime(ultimo.created_at):%d/%m/%Y}, "
+            f"com {ultimo.imported_count} lançamentos."
+            if ultimo
+            else "Nenhum extrato importado ainda. Importe em Movimentações."
+        ),
+    })
 
     if settings.DEEPSEEK_API_KEY or settings.ANTHROPIC_API_KEY:
         provedor = "DeepSeek" if settings.DEEPSEEK_API_KEY else "Anthropic"
@@ -446,14 +458,13 @@ def conexoes_view(request):
             else "Login com Google não está ativo nesta instalação."
         ),
     })
-    if admin:
-        itens.append({
-            "key": "bank",
-            "name": "Conta bancária conectada",
-            "provider": "Open Finance",
-            "status": "soon",
-            "detail": "Lançamentos do banco entrando sozinhos. Por enquanto, importe o extrato.",
-        })
+    itens.append({
+        "key": "bank",
+        "name": "Conta bancária conectada",
+        "provider": "Open Finance",
+        "status": "soon",
+        "detail": "Lançamentos do banco entrando sozinhos. Por enquanto, importe o extrato.",
+    })
     return Response({"items": itens})
 
 
@@ -462,12 +473,11 @@ def conexoes_view(request):
 def exportar_view(request):
     """Tudo o que a conta guarda, num arquivo JSON (direito de acesso da LGPD).
 
-    O membro nao ve o financeiro na plataforma, entao o arquivo dele tambem nao
-    traz lancamentos, PIX nem meta.
+    Lancamentos e metas vao para toda conta; cobrancas PIX, so para a conta
+    que gera PIX.
     """
     user = request.user
     negocio = negocio_de(user)
-    admin = user.profile.can_access_finance
     dados = {
         "generated_at": timezone.now(),
         "account": {
@@ -486,14 +496,14 @@ def exportar_view(request):
             "total", "cost_total", "fees", "profit", "payment_method", "status", "occurred_at", "canceled_at",
         )),
     }
-    if admin:
-        dados["transactions"] = list(Transaction.objects.filter(business=negocio).values(
-            "id", "description", "type", "amount", "source", "payment_method", "occurred_at",
-        ))
+    dados["transactions"] = list(Transaction.objects.filter(business=negocio).values(
+        "id", "description", "type", "amount", "source", "payment_method", "occurred_at",
+    ))
+    dados["goals"] = list(Goal.objects.filter(business=negocio).values("month", "target_amount"))
+    if user.profile.can_manage_payments:
         dados["pix_charges"] = list(Payment.objects.filter(business=negocio).values(
             "id", "amount", "status", "created_at",
         ))
-        dados["goals"] = list(Goal.objects.filter(business=negocio).values("month", "target_amount"))
 
     conteudo = json.dumps(dados, cls=DjangoJSONEncoder, ensure_ascii=False, indent=2)
     resposta = HttpResponse(conteudo, content_type="application/json; charset=utf-8")

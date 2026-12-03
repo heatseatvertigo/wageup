@@ -1943,25 +1943,157 @@
       </aside>
     </section>
 
-    <!-- ONBOARDING -->
-    <section class="onboarding-shell is-hidden" id="onboarding" aria-label="Configurar negócio">
-      <div class="onboarding-panel">
-        <div class="onboarding-header">
-          <a class="lp-logo" href="#"><span class="lp-logo__text">wage<span class="lp-logo__up">up</span></span><span class="lp-logo__tick" aria-hidden="true"></span></a>
-          <p class="eyebrow">Bem-vindo!</p>
-          <h2>Vamos configurar seu negócio.</h2>
-          <p class="onboarding-sub">Leva menos de 1 minuto. Você pode editar depois.</p>
+    <!-- CADASTRO GUIADO: toda conta nova passa por aqui antes de entrar. -->
+    <section class="onboarding-shell is-hidden" id="onboarding" aria-label="Configurar seu negócio" data-step="1">
+      <div class="ob-main">
+        <div class="ob-main__top">
+          <span class="lp-logo auth-brand"><span class="lp-logo__text">wage<span class="lp-logo__up">up</span></span><span class="lp-logo__tick" aria-hidden="true"></span></span>
+          <button class="auth-back" type="button" data-ob-logout><span class="material-symbols-rounded" aria-hidden="true">logout</span>Sair</button>
         </div>
-        <form class="onboarding-form" id="onboardingForm">
-          <div class="onboarding-step">
-            <label for="ob-business">Nome do seu negócio</label>
-            <input id="ob-business" name="business_name" placeholder="Ex.: Doces da Ana" required />
+
+        <div class="ob-card">
+          <div class="ob-progress" aria-hidden="true"><i id="obProgressBar"></i></div>
+          <p class="ob-count" id="obCount" aria-live="polite">Etapa 1 de 4</p>
+
+          <!-- 1. Negócio -->
+          <form class="ob-step is-active" id="obStepBusiness" data-ob-step="1" novalidate>
+            <div class="ob-head">
+              <h1 class="ob-head__title" tabindex="-1">Conte sobre o seu negócio</h1>
+              <p class="ob-head__lead">Com isso a plataforma ajusta os números, as recomendações e as campanhas para você.</p>
+            </div>
+            <div class="ob-fields">
+              <label class="field ob-fields__wide"><span class="field__label">Nome do negócio</span><input name="name" id="obBusinessName" required maxlength="160" placeholder="Ex.: Doces da Ana" /></label>
+              <label class="field"><span class="field__label">O que você vende</span>
+                <select name="segment" required>
+                  <option value="">Escolha</option>
+                  <option>Alimentação</option>
+                  <option>Beleza e estética</option>
+                  <option>Moda e acessórios</option>
+                  <option>Artesanato</option>
+                  <option>Revenda</option>
+                  <option>Serviços</option>
+                  <option>Aulas e cursos</option>
+                  <option>Outro</option>
+                </select>
+              </label>
+              <label class="field"><span class="field__label">Cidade <small>opcional</small></span><input name="city" maxlength="120" autocomplete="address-level2" placeholder="São Paulo, SP" /></label>
+              <label class="field ob-fields__wide"><span class="field__label">WhatsApp do negócio <small>opcional</small></span><input name="phone" type="tel" maxlength="20" autocomplete="tel" placeholder="(11) 91234-5678" /></label>
+            </div>
+            <p class="modal__error" role="alert" data-ob-error hidden></p>
+            <div class="ob-actions">
+              <button class="primary-button" type="submit">Continuar<span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></button>
+            </div>
+          </form>
+
+          <!-- 2. Produtos -->
+          <form class="ob-step" id="obStepProducts" data-ob-step="2" novalidate>
+            <div class="ob-head">
+              <h1 class="ob-head__title" tabindex="-1">Cadastre o que você vende</h1>
+              <p class="ob-head__lead">Preço e custo bastam para a plataforma mostrar quanto sobra de verdade em cada venda.</p>
+            </div>
+            <div class="ob-fields">
+              <label class="field ob-fields__wide"><span class="field__label">Produto ou serviço</span><input name="name" id="obProductName" maxlength="160" placeholder="Ex.: Brigadeiro gourmet" autocomplete="off" /></label>
+              <label class="field"><span class="field__label">Preço de venda</span><input name="price" id="obProductPrice" class="ob-money" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off" /></label>
+              <label class="field"><span class="field__label">Custo por unidade</span><input name="cost" id="obProductCost" class="ob-money" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off" /></label>
+              <label class="field"><span class="field__label">Estoque <small>opcional</small></span><input name="stock" id="obProductStock" type="number" min="0" step="1" inputmode="numeric" placeholder="0" /></label>
+              <div class="ob-margin" id="obMargin" aria-live="polite">
+                <span class="ob-margin__label">Sobra por venda</span>
+                <strong class="value-currency" id="obMarginValue">R$ 0,00</strong>
+                <small id="obMarginHint">Preencha preço e custo</small>
+              </div>
+            </div>
+            <p class="modal__error" role="alert" data-ob-error hidden></p>
+            <button class="ghost-button ob-add" type="button" id="obAddProduct"><span class="material-symbols-rounded" aria-hidden="true">add</span>Adicionar à lista</button>
+            <ul class="ob-products" id="obProducts" aria-label="Produtos cadastrados"></ul>
+            <div class="ob-actions">
+              <button class="ghost-button" type="button" data-ob-back><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>Voltar</button>
+              <button class="auth-link ob-skip" type="button" data-ob-skip>Cadastrar depois</button>
+              <button class="primary-button" type="submit">Continuar<span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></button>
+            </div>
+          </form>
+
+          <!-- 3. Números -->
+          <form class="ob-step" id="obStepNumbers" data-ob-step="3" novalidate>
+            <div class="ob-head">
+              <h1 class="ob-head__title" tabindex="-1">Seus números do mês</h1>
+              <p class="ob-head__lead">Tudo aqui é opcional e pode ser mudado depois em Configurações.</p>
+            </div>
+            <div class="ob-fields">
+              <label class="field"><span class="field__label">Meta de faturamento do mês</span><input name="goal" id="obGoal" class="ob-money" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off" /></label>
+              <label class="field"><span class="field__label">Taxa da maquininha</span><span class="input-suffix"><input name="fee" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0" /><span aria-hidden="true">%</span></span></label>
+              <label class="field"><span class="field__label">Imposto sobre a venda</span><span class="input-suffix"><input name="tax" type="number" min="0" max="100" step="0.01" inputmode="decimal" placeholder="0" /><span aria-hidden="true">%</span></span></label>
+            </div>
+            <fieldset class="ob-choice">
+              <legend class="field__label">Você já tem movimentações para trazer?</legend>
+              <label class="ob-choice__card">
+                <input type="radio" name="start" value="import" />
+                <span class="material-symbols-rounded" aria-hidden="true">upload_file</span>
+                <span><strong>Importar o extrato do banco</strong><small>Arquivo OFX. Você confere cada linha antes de gravar.</small></span>
+              </label>
+              <label class="ob-choice__card">
+                <input type="radio" name="start" value="fresh" checked />
+                <span class="material-symbols-rounded" aria-hidden="true">edit_note</span>
+                <span><strong>Começar do zero</strong><small>Registre as vendas e as despesas a partir de hoje.</small></span>
+              </label>
+            </fieldset>
+            <p class="modal__error" role="alert" data-ob-error hidden></p>
+            <div class="ob-actions">
+              <button class="ghost-button" type="button" data-ob-back><span class="material-symbols-rounded" aria-hidden="true">arrow_back</span>Voltar</button>
+              <button class="primary-button" type="submit">Continuar<span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></button>
+            </div>
+          </form>
+
+          <!-- 4. Pronto -->
+          <div class="ob-step" id="obStepDone" data-ob-step="4">
+            <div class="ob-head">
+              <h1 class="ob-head__title" tabindex="-1">Tudo pronto, <span id="obDoneName">MEI</span>.</h1>
+              <p class="ob-head__lead">Sua conta está configurada. Antes de começar, um tour rápido pelo que cada parte da plataforma faz.</p>
+            </div>
+            <ul class="ob-summary" id="obSummary"></ul>
+            <div class="ob-note">
+              <span class="material-symbols-rounded" aria-hidden="true">qr_code_2</span>
+              <p><strong>Sobre o PIX.</strong> <span id="obPixNote">Nesta versão, a cobrança por PIX usa uma conta única da Abacate Pay e fica liberada só na conta de demonstração. Você registra vendas pagas no PIX normalmente.</span></p>
+            </div>
+            <p class="modal__error" role="alert" data-ob-error hidden></p>
+            <div class="ob-actions">
+              <button class="ghost-button" type="button" data-ob-finish="skip">Pular o tour</button>
+              <button class="primary-button" type="button" data-ob-finish="tour">Fazer o tour<span class="material-symbols-rounded" aria-hidden="true">arrow_forward</span></button>
+            </div>
           </div>
-          <p class="onboarding-info">Depois você poderá cadastrar seus produtos e começar a usar o marketing com IA.</p>
-          <button class="primary-button" type="submit">Começar →</button>
-        </form>
+        </div>
+        <p class="auth-main__foot"><span class="material-symbols-rounded" aria-hidden="true">lock</span>Seus dados ficam só na sua conta.</p>
       </div>
+
+      <aside class="ob-side" aria-label="Etapas do cadastro">
+        <ol class="ob-steps">
+          <li data-ob-dot="1"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seu negócio</strong><small>Nome, segmento e contato</small></span></li>
+          <li data-ob-dot="2"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seus produtos</strong><small>Preço, custo e margem real</small></span></li>
+          <li data-ob-dot="3"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Seus números</strong><small>Meta, taxas e extrato</small></span></li>
+          <li data-ob-dot="4"><span class="ob-steps__mark" aria-hidden="true"></span><span><strong>Tour pela plataforma</strong><small>O que cada módulo faz</small></span></li>
+        </ol>
+        <div class="ob-preview" aria-hidden="true">
+          <div class="ob-preview__head"><span id="obPreviewName">Seu negócio</span><span id="obPreviewSegment">—</span></div>
+          <div class="ob-preview__list" id="obPreviewList"><p class="ob-preview__empty">Os produtos aparecem aqui com a margem de cada um.</p></div>
+        </div>
+      </aside>
     </section>
+
+    <!-- TOUR: destaca cada parte do menu depois do cadastro guiado. -->
+    <div class="tour" id="tour" hidden>
+      <div class="tour__ring" id="tourRing"></div>
+      <div class="tour__card" id="tourCard" role="dialog" aria-modal="true" aria-labelledby="tourTitle" aria-describedby="tourText">
+        <p class="tour__count" id="tourCount">1 de 7</p>
+        <h2 class="tour__title" id="tourTitle">Visão geral</h2>
+        <p class="tour__text" id="tourText"></p>
+        <div class="tour__actions">
+          <button class="auth-link" type="button" data-tour-close>Pular</button>
+          <span class="tour__nav">
+            <button class="ghost-button" type="button" data-tour-prev>Voltar</button>
+            <button class="primary-button" type="button" data-tour-next>Próximo</button>
+          </span>
+        </div>
+      </div>
+    </div>
 
     <!-- APP -->
     <section class="app-shell is-hidden" id="app" aria-label="Aplicativo Wage Up">
@@ -2495,7 +2627,16 @@
         </section>
 
         <section class="view" id="payments">
-          <div class="work-panel">
+          <div class="work-panel pix-locked" id="pixLocked" hidden>
+            <span class="pix-locked__icon material-symbols-rounded" aria-hidden="true">lock</span>
+            <div>
+              <h3>O PIX está desligado nesta conta</h3>
+              <p>Nesta versão, a cobrança por PIX passa por uma conta única da Abacate Pay, que não permite uma conta por negócio. Por isso ela fica liberada só na conta de demonstração. Com subcontas, cada negócio receberia na própria conta.</p>
+              <p>Venda paga no PIX entra normalmente: registre em Vendas escolhendo PIX como forma de pagamento.</p>
+              <button class="primary-button" type="button" data-goto-view="sales"><span class="material-symbols-rounded" aria-hidden="true">point_of_sale</span>Registrar venda</button>
+            </div>
+          </div>
+          <div class="work-panel" data-pix-only>
             <div class="panel-heading">
               <h3>Cobrança PIX</h3>
               <span>via Abacate Pay</span>
@@ -2510,7 +2651,7 @@
               </button>
             </div>
           </div>
-          <div class="work-panel">
+          <div class="work-panel" data-pix-only>
             <div class="panel-heading">
               <h3>Cobranças recentes</h3>
               <button class="ghost-button" id="refreshPaymentsBtn" type="button">
@@ -3266,11 +3407,11 @@
           <div class="work-panel">
             <div class="panel-heading">
               <h3>Primeiros passos</h3>
-              <span>Como usar a plataforma</span>
+              <button class="ghost-button" type="button" data-tour-start><span class="material-symbols-rounded" aria-hidden="true">tour</span>Ver o tour de novo</button>
             </div>
             <div class="help-grid">
               <article><strong>1. Produtos</strong><p>Cadastre seu catálogo com nome, custo, preço e estoque. A margem é calculada automaticamente.</p></article>
-              <article><strong>2. Financeiro</strong><p>Registre entradas e saídas para alimentar os gráficos e ver o lucro estimado do período.</p></article>
+              <article><strong>2. Financeiro</strong><p>Registre entradas e saídas ou importe o extrato do banco (OFX) para ver o lucro real do mês.</p></article>
               <article><strong>3. Marketing</strong><p>Peça do seu jeito — um post, uma campanha, uma legenda. A IA já conhece seus produtos e a margem de cada um.</p></article>
             </div>
           </div>
