@@ -41,7 +41,7 @@ urlpatterns = [
     path('api/payments/', include('apps.payments.urls')),
     path('api/marketing/', include('apps.marketing.urls')),
     path('api/sales/', include('apps.sales.urls')),
-    re_path(r'^(?P<path>app\.js|a11y\.js|site\.js|styles\.css)$', frontend_asset),
+    re_path(r'^(?P<path>app\.js|a11y\.js|site\.js|styles\.css|favicon\.svg|favicon\.ico|apple-touch-icon\.png)$', frontend_asset),
     path('', frontend_index, name='frontend-index'),
     # Paginas do site publico: o mesmo HTML, e o site.js abre a pagina pelo
     # endereco. Com barra no fim, redireciona: os assets sao relativos a raiz.
